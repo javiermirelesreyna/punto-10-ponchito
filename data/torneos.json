@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "actualizado": "2026-12-02T01:24:13.960Z",
+  "actualizado": "2026-12-02T01:34:55.493Z",
   "torneos": [
     {
       "id": "intersemanal",
@@ -416,16 +416,16 @@
           "local": "gfsr2gvem",
           "visita": "nbowfg3ku",
           "fecha": "2026-11-30",
-          "hora": "20:10",
-          "estado": "pendiente",
-          "sl": null,
-          "sv": null
+          "hora": "19:30",
+          "estado": "jugado",
+          "sl": 1,
+          "sv": 3
         },
         {
           "id": "0zj972vjr",
           "local": "nbowfg3ku",
           "visita": "rw1fhggo6",
-          "fecha": "2026-11-30",
+          "fecha": "2026-12-05",
           "hora": "19:30",
           "estado": "pendiente",
           "sl": null,
@@ -434,9 +434,9 @@
         {
           "id": "r0p15ad2d",
           "local": "gfsr2gvem",
-          "visita": "rw1fhggo6",
+          "visita": "nbowfg3ku",
           "fecha": "2026-12-03",
-          "hora": "20:10",
+          "hora": "09:00",
           "estado": "pendiente",
           "sl": null,
           "sv": null
