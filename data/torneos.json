@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "actualizado": "2026-12-08T15:18:09.337Z",
+  "actualizado": "2026-12-08T17:09:15.943Z",
   "torneos": [
     {
       "id": "intersemanal",
@@ -437,9 +437,9 @@
           "visita": "rw1fhggo6",
           "fecha": "2026-12-09",
           "hora": "20:10",
-          "estado": "pendiente",
-          "sl": null,
-          "sv": null
+          "estado": "jugado",
+          "sl": 3,
+          "sv": 0
         },
         {
           "id": "zjgsfks2y",
