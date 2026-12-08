@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "actualizado": "2026-12-08T17:09:15.943Z",
+  "actualizado": "2026-12-08T17:10:26.936Z",
   "torneos": [
     {
       "id": "intersemanal",
@@ -439,7 +439,7 @@
           "hora": "20:10",
           "estado": "jugado",
           "sl": 3,
-          "sv": 0
+          "sv": 1
         },
         {
           "id": "zjgsfks2y",
