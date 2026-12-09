@@ -8,12 +8,17 @@
   const esc = P.esc;
   const $ = (s, r) => (r || document).querySelector(s);
 
-  const SECCIONES = [['equipos', 'Equipos'], ['rol', 'Rol y resultados'], ['estadistica', 'Estadística'], ['info', 'Información'], ['config', 'Configuración']];
+  const PG = window.P10Pagos;
+  const SECCIONES = [['equipos', 'Equipos'], ['rol', 'Rol y resultados'], ['estadistica', 'Estadística'], ['pagos', 'Pagos'],
+    ['info', 'Información'], ['config', 'Configuración']];
 
   const S = {
     data: null, conn: null, sha: null, torneoId: null, seccion: 'equipos',
     dirty: false, version: 0, publicando: false, ocultarJugadas: false,
-    prog: null, irA: null, foco: null, abiertos: new Set()
+    prog: null, irA: null, foco: null, abiertos: new Set(),
+    // pagos (privados)
+    pagos: null, pagosEstado: 'cargando', pagosError: '', pagosVersion: 0, guardandoPagos: false, otraVezPagos: false,
+    abiertosPagos: new Set(), imgCuenta: {}
   };
   let TONOS = new Map();
   const bdg = e => P.badge(e, '', e ? TONOS.get(e.id) : null);
@@ -123,6 +128,7 @@
     const y = window.scrollY;
 
     $('#app').innerHTML = vistaApp();
+    if (S.seccion === 'pagos') setTimeout(prepararImagenesAbiertas, 0);
 
     if (fk) {
       const el = document.querySelector(`[data-fk="${CSS.escape(fk)}"]`);
@@ -202,7 +208,8 @@
       cuerpo = `<div class="card vacio" style="margin-top:20px"><p>No hay torneos. Crea uno con el botón <b>+ Torneo</b>.</p></div><div style="margin-top:16px">${secConexion()}</div>`;
     } else {
       const sec = S.seccion === 'rol' ? secRol(t) : S.seccion === 'estadistica' ? secEstadistica(t)
-        : S.seccion === 'info' ? secInfo(t) : S.seccion === 'config' ? secConfig(t) : secEquipos(t);
+        : S.seccion === 'pagos' ? secPagos(t) : S.seccion === 'info' ? secInfo(t)
+        : S.seccion === 'config' ? secConfig(t) : secEquipos(t);
       cuerpo = `<nav class="tabs" role="tablist" aria-label="Secciones">${SECCIONES.map(([id, n]) =>
         `<button type="button" role="tab" data-act="seccion" data-sec="${id}" aria-selected="${S.seccion === id}">${n}</button>`).join('')}</nav>${sec}`;
     }
@@ -364,7 +371,7 @@
         <span class="sep"></span>
         <label class="check"><input type="checkbox" data-ch="ui" data-k="ocultarJugadas" ${S.ocultarJugadas ? 'checked' : ''}> Ocultar jornadas jugadas</label>
       </div>
-      <p class="ayuda">Escribe los sets de cada equipo (se gana con ${t.reglas.setsParaGanar}): el partido pasa a <b>Jugado</b> y la tabla se actualiza sola. Si un equipo no se presenta, cambia el estado a <b>W.O.</b></p>
+      <p class="ayuda">Escribe los sets de cada equipo (se gana con ${t.reglas.setsParaGanar}): el partido pasa a <b>Jugado</b> y la tabla se actualiza sola. Si un equipo no se presenta, cambia el estado a <b>Defoul</b>.</p>
       ${vacio}${grupos}`;
   }
 
@@ -380,12 +387,12 @@
     const valL = wo ? r.sl : (p.sl == null ? '' : p.sl);
     const valV = wo ? r.sv : (p.sv == null ? '' : p.sv);
 
-    const estados = [['pendiente', 'Pendiente'], ['jugado', 'Jugado'], ['wo_local', `W.O. · gana ${nomL}`],
-      ['wo_visita', `W.O. · gana ${nomV}`], ['pospuesto', 'Pospuesto']];
+    const estados = [['pendiente', 'Pendiente'], ['jugado', 'Jugado'], ['wo_local', `Defoul · gana ${nomL}`],
+      ['wo_visita', `Defoul · gana ${nomV}`], ['pospuesto', 'Pospuesto']];
 
     let res;
     if (p.local && p.local === p.visita) res = '<span class="chip warn">Elige equipos distintos</span>';
-    else if (r.contado) res = `<span class="chip ok">Gana ${esc(r.ganador === 'local' ? nomL : nomV)} ${Math.max(r.sl, r.sv)}-${Math.min(r.sl, r.sv)}${wo ? ' (W.O.)' : ''}</span>`;
+    else if (r.contado) res = `<span class="chip ok">Gana ${esc(r.ganador === 'local' ? nomL : nomV)} ${Math.max(r.sl, r.sv)}-${Math.min(r.sl, r.sv)}${wo ? ' (Defoul)' : ''}</span>`;
     else if (r.invalido) res = `<span class="chip warn">El ganador debe llevar ${g} sets</span>`;
     else if (p.estado === 'jugado') res = '<span class="chip warn">Falta el marcador</span>';
     else if (p.estado === 'pospuesto') res = '<span class="chip warn">Pospuesto</span>';
@@ -450,8 +457,362 @@
     </section>`;
   }
 
+  /* ---------- sección: pagos (privada) ---------- */
+  const KEY_PAGOS = 'punto10_pagos';
+  const money = n => PG.fmtMoneda(n);
+  const repoPagos = () => ({
+    owner: S.conn.owner, repo: P.CFG.pagosRepo || `${S.conn.repo}-pagos`, branch: 'main', dataPath: 'pagos.json'
+  });
+  function leerPagosLocal() { try { return JSON.parse(localStorage.getItem(KEY_PAGOS) || 'null'); } catch (e) { return null; } }
+  function guardarPagosLocal(pendiente) {
+    try { localStorage.setItem(KEY_PAGOS, JSON.stringify({ pagos: S.pagos, pendiente: !!pendiente })); } catch (e) { /* sin espacio */ }
+  }
+
+  function textoEstadoPagos() {
+    switch (S.pagosEstado) {
+      case 'local': return ['pend', 'Modo prueba: los pagos se guardan solo en este navegador'];
+      case 'cargando': return ['', 'Cargando pagos…'];
+      case 'pendiente': case 'guardando': return ['pend', 'Guardando…'];
+      case 'guardado': case 'listo': return ['ok', 'Guardado en privado ✓'];
+      case 'sin-repo': return ['err', 'Falta el repositorio privado de pagos'];
+      case 'error': return ['err', 'No se pudo guardar. Se reintentará con el siguiente cambio.'];
+      default: return ['', ''];
+    }
+  }
+  function pintarEstadoPagos() {
+    const el = $('#estado-pagos');
+    if (!el) return;
+    const [cls, txt] = textoEstadoPagos();
+    el.className = `estado-pagos ${cls}`;
+    el.textContent = txt;
+  }
+
+  async function cargarPagos() {
+    const local = leerPagosLocal();
+    const versionInicio = S.pagosVersion;
+    S.pagos = PG.normalizar(local && local.pagos);
+    if (modoPrueba()) { S.pagosEstado = 'local'; if (S.seccion === 'pagos') render(); return; }
+    S.pagosEstado = 'cargando';
+    try {
+      await P.verificarRepo(repoPagos(), S.conn.token);
+    } catch (e) {
+      S.pagosEstado = (e.status === 404 || e.status === 403) ? 'sin-repo' : 'error';
+      S.pagosError = mensajeError(e);
+      if (S.seccion === 'pagos') render();
+      return;
+    }
+    let remoto = null;
+    try { remoto = (await P.leerGitHub(repoPagos(), S.conn.token)).data; }
+    catch (e) {
+      if (e.status !== 404) { S.pagosEstado = 'error'; S.pagosError = mensajeError(e); if (S.seccion === 'pagos') render(); return; }
+    }
+    S.pagos = PG.mezclar(remoto, S.pagos);
+    S.pagosEstado = 'listo';
+    const pendiente = !!(local && local.pendiente) || S.pagosVersion !== versionInicio;
+    guardarPagosLocal(pendiente);
+    if (pendiente) programarGuardadoPagos();
+    if (S.seccion === 'pagos') render();
+  }
+
+  let tPagos = null;
+  function programarGuardadoPagos() {
+    if (modoPrueba() || S.pagosEstado === 'sin-repo' || S.pagosEstado === 'cargando') return;
+    S.pagosEstado = 'pendiente';
+    pintarEstadoPagos();
+    clearTimeout(tPagos);
+    tPagos = setTimeout(guardarPagosRemoto, 900);
+  }
+
+  async function guardarPagosRemoto() {
+    if (S.guardandoPagos) { S.otraVezPagos = true; return; }
+    S.guardandoPagos = true;
+    S.pagosEstado = 'guardando';
+    pintarEstadoPagos();
+    const version = S.pagosVersion;
+    try {
+      for (let intento = 0; intento < 3; intento++) {
+        let remoto = null, sha = null;
+        try { const r = await P.leerGitHub(repoPagos(), S.conn.token); remoto = r.data; sha = r.sha; }
+        catch (e) { if (e.status !== 404) throw e; }
+        const mezcla = PG.mezclar(remoto, S.pagos);
+        mezcla.actualizado = new Date().toISOString();
+        try {
+          await P.escribirGitHub(repoPagos(), S.conn.token, JSON.stringify(mezcla, null, 2) + '\n', sha,
+            `Pagos (${new Date().toLocaleString('es-MX')})`);
+          S.pagos = PG.mezclar(mezcla, S.pagos);
+          break;
+        } catch (e) {
+          if ((e.status === 409 || e.status === 422) && intento < 2) continue;
+          throw e;
+        }
+      }
+      S.pagosEstado = 'guardado';
+      guardarPagosLocal(S.pagosVersion !== version);
+    } catch (e) {
+      S.pagosEstado = 'error';
+      S.pagosError = mensajeError(e);
+      toast(`No se pudieron guardar los pagos: ${S.pagosError}`, 'err');
+    } finally {
+      S.guardandoPagos = false;
+      pintarEstadoPagos();
+      if (S.otraVezPagos) { S.otraVezPagos = false; programarGuardadoPagos(); }
+    }
+  }
+
+  function cambioPagos() {
+    S.pagosVersion++;
+    guardarPagosLocal(true);
+    programarGuardadoPagos();
+    render();
+  }
+
+  function avisoRepoPagos() {
+    if (S.pagosEstado !== 'sin-repo') return '';
+    const r = repoPagos();
+    return `<div class="error-box">
+      <b>Para guardar los pagos en privado falta un paso.</b> Crea en GitHub el repositorio <b>privado</b>
+      <code>${esc(r.repo)}</code> y, en la configuración de tu token, agrégalo en <i>Repository access</i>.
+      Mientras tanto, lo que registres aquí se queda guardado en este dispositivo y se subirá en cuanto exista el repositorio.
+      <div style="margin-top:10px"><button class="btn sm" data-act="reintentar-pagos">${ICO.recargar} Ya lo hice, reintentar</button></div>
+    </div>`;
+  }
+
+  function secPagos(t) {
+    if (!S.pagos) return '<div class="card vacio"><p>Cargando pagos…</p></div>';
+    const pt = PG.torneo(S.pagos, t.id);
+    const cuentas = t.equipos.map(e => ({ e, c: PG.cuenta(t, pt, e) }));
+    const totalCargos = cuentas.reduce((s, x) => s + x.c.totalCargos, 0);
+    const totalAbonos = cuentas.reduce((s, x) => s + x.c.totalAbonos, 0);
+    const pendiente = cuentas.reduce((s, x) => s + Math.max(0, x.c.saldo), 0);
+    const aFavor = cuentas.reduce((s, x) => s + x.c.aFavor, 0);
+    const partidos = cuentas.reduce((s, x) => s + x.c.partidos, 0);
+    const porJugar = cuentas.reduce((s, x) => s + x.c.porJugar, 0);
+    const [cls, txt] = textoEstadoPagos();
+    return `<section class="card">
+        <div class="card-h"><h2>Pagos</h2><span id="estado-pagos" class="estado-pagos ${cls}">${esc(txt)}</span></div>
+        <p class="ayuda"><b>Solo tú ves esta sección.</b> Los pagos se guardan solos en tu repositorio privado y nunca aparecen en la página pública.
+          Cada equipo debe el costo por partido de cada partido que tiene programado o jugado; si cambias el costo, todos los adeudos se recalculan.</p>
+        ${avisoRepoPagos()}
+        <div class="pagos-config">
+          <label class="f">Costo por partido (cada equipo)
+            <span class="moneda"><span>$</span><input type="number" min="0" step="10" inputmode="numeric" value="${pt.costoPartido}" data-ch="pago-cfg" data-k="costoPartido" data-fk="pg:costo"></span></label>
+          <label class="check"><input type="checkbox" data-ch="pago-cfg" data-k="cobrarWO" ${pt.cobrarWO ? 'checked' : ''}> Cobrar también los partidos de defoul</label>
+        </div>
+        <div class="pagos-resumen cuatro">
+          <div><span>Cargos</span><b>${money(totalCargos)}</b><small>${plural(partidos, 'partido cobrado', 'partidos cobrados')}${porJugar ? ` · ${porJugar} por jugar` : ''}</small></div>
+          <div><span>Abonado</span><b class="verde">${money(totalAbonos)}</b><small>${plural(cuentas.reduce((s, x) => s + x.c.partidosPagados, 0), 'partido pagado', 'partidos pagados')}</small></div>
+          <div><span>Por cobrar</span><b class="${pendiente > 0 ? 'oro' : 'verde'}">${money(pendiente)}</b><small>${plural(cuentas.filter(x => x.c.saldo > 0).length, 'equipo debe', 'equipos deben')}</small></div>
+          <div><span>A favor</span><b class="verde">${money(aFavor)}</b><small>${plural(cuentas.filter(x => x.c.aFavor > 0).length, 'equipo pagó de más', 'equipos pagaron de más')}</small></div>
+        </div>
+        <p class="ayuda" style="margin:12px 0 0">El cargo de cada partido aparece en cuanto lo programas en <b>Rol y resultados</b>; si borras el partido, su cargo se quita.
+          Si un equipo abona de más, lo que sobra se aplica a lo que deba y, si no debe nada, queda <b>a favor</b> para sus próximos partidos.</p>
+      </section>
+      <section class="card">
+        <div class="card-h"><h2>Estado de cuenta por equipo</h2></div>
+        ${cuentas.length ? cuentas.map(x => cuentaEd(t, pt, x.e, x.c)).join('') : '<p class="muted">Todavía no hay equipos en este torneo.</p>'}
+      </section>`;
+  }
+
+  const ESTADO_CARGO = { pagado: ['ok', 'Pagado'], parcial: ['next', 'Parcial'], pendiente: ['warn', 'Pendiente'], 'sin-costo': ['', 'Sin costo'] };
+
+  function cuentaEd(t, pt, e, c) {
+    const id = esc(e.id);
+    const hoy = P.isoFecha(new Date());
+    const chip = c.saldo > 0 ? `<span class="chip warn">Debe ${money(c.saldo)}</span>`
+      : c.saldo < 0 ? `<span class="chip ok">Saldo a favor ${money(c.aFavor)}</span>`
+      : c.totalCargos > 0 ? '<span class="chip ok">Al corriente</span>' : '<span class="chip">Sin cargos</span>';
+    const sugerido = c.saldo > 0 ? Math.min(c.saldo, pt.costoPartido || c.saldo) : (pt.costoPartido || '');
+    const opciones = c.cargos.filter(x => x.tipo === 'partido').map(x => {
+      const falta = Math.max(0, x.monto - x.pagado);
+      return `<option value="${esc(x.id)}" data-falta="${falta}">${esc(x.fecha ? P.fmtFecha(x.fecha) : 'Sin fecha')} · ${esc(x.concepto)}${x.jugado ? '' : ` · ${esc(x.resultado.toLowerCase())}`}${falta > 0 ? ` (falta ${money(falta)})` : ' (pagado)'}</option>`;
+    }).reverse().join('');
+    const [tSaldo, cSaldo, nSaldo] = c.saldo > 0
+      ? ['Debe', 'oro', c.partidosPorPagar ? `${plural(c.partidosPorPagar, 'partido', 'partidos')} por pagar` : 'Cargos extra por pagar']
+      : c.saldo < 0
+        ? ['Saldo a favor', 'verde', c.partidosAdelantados
+          ? `Pagó de más: alcanza para ${plural(c.partidosAdelantados, 'partido más', 'partidos más')}`
+          : 'Pagó de más: se aplica a sus próximos partidos']
+        : ['Saldo', 'verde', 'Al corriente'];
+    const filasCargos = c.cargos.slice().reverse().map(x => {
+      const [ec, et] = ESTADO_CARGO[x.estado];
+      return `<tr><td>${esc(x.fecha ? P.capital(P.fmtFecha(x.fecha)) : '—')}</td>
+        <td class="izq">${esc(x.concepto)}${x.resultado ? `<span class="muted small"> · ${esc(x.resultado)}</span>` : ''}</td>
+        <td>${money(x.monto)}</td><td>${money(x.pagado)}</td><td><span class="chip ${ec}">${et}</span></td>
+        <td>${x.tipo === 'extra' ? `<button class="btn icon danger sm" data-act="borrar-mov" data-id="${id}" data-mov="${esc(x.id)}" title="Quitar cargo" aria-label="Quitar cargo">${ICO.basura}</button>` : ''}</td></tr>`;
+    }).join('');
+    const nombrePartido = pid => { const x = c.cargos.find(k => k.id === pid); return x ? `${x.fecha ? P.fmtFecha(x.fecha) + ' · ' : ''}${x.concepto}` : 'Partido eliminado (se aplicó a lo pendiente)'; };
+    const filasAbonos = c.abonos.slice().reverse().map(a => `<tr>
+        <td>${esc(a.fecha ? P.capital(P.fmtFecha(a.fecha)) : '—')}</td>
+        <td class="verde"><b>${money(a.monto)}</b></td>
+        <td>${esc(PG.nombreMetodo(a.metodo))}</td>
+        <td class="izq">${a.partidoId ? esc(nombrePartido(a.partidoId)) : 'Pago del día'}</td>
+        <td class="izq">${esc(a.nota)}</td>
+        <td class="muted small">${a.creado ? esc(new Date(a.creado).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) : ''}</td>
+        <td><button class="btn icon danger sm" data-act="borrar-mov" data-id="${id}" data-mov="${esc(a.id)}" title="Borrar abono" aria-label="Borrar abono">${ICO.basura}</button></td>
+      </tr>`).join('');
+    const img = S.imgCuenta[e.id];
+
+    return `<details class="eq-ed cuenta" data-cuenta="${id}" ${S.abiertosPagos.has(e.id) ? 'open' : ''}>
+      <summary>${bdg(e)}<span class="eq-ed-nom">${esc(e.nombre)}</span>
+        <span class="muted small">${plural(c.partidos, 'partido', 'partidos')}</span>${chip}<span class="chev">${ICO.chev}</span></summary>
+      <div class="eq-ed-body">
+        <div class="pagos-resumen chico">
+          <div><span>Cargos</span><b>${money(c.totalCargos)}</b>
+            <small>${plural(c.partidos, 'partido', 'partidos')}${c.porJugar ? ` (${c.porJugar} por jugar)` : ''}${c.extras.length ? ` + ${plural(c.extras.length, 'extra', 'extras')}` : ''}</small></div>
+          <div><span>Abonado</span><b class="verde">${money(c.totalAbonos)}</b>
+            <small>${plural(c.partidosPagados, 'partido pagado', 'partidos pagados')}</small></div>
+          <div><span>${tSaldo}</span><b class="${cSaldo}">${money(Math.abs(c.saldo))}</b><small>${nSaldo}</small></div>
+        </div>
+
+        <form class="form-pago" data-form="abono" data-id="${id}" data-saldo="${c.saldo}" autocomplete="off">
+          <label class="f">Fecha del abono<input type="date" name="fecha" value="${hoy}" required></label>
+          <label class="f">Monto<span class="moneda"><span>$</span><input type="number" name="monto" min="1" step="any" inputmode="decimal" value="${sugerido}" required></span></label>
+          <label class="f ancho">Abono a<select name="partido" data-autofill="1">
+            <option value="" data-falta="${Math.max(0, c.saldo)}">Pago del día (se aplica a lo que deba)</option>${opciones}</select></label>
+          <label class="f">Forma de pago<select name="metodo" required>
+            <option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option></select></label>
+          <label class="f ancho">Nota (opcional)<input type="text" name="nota" maxlength="120" placeholder="Ej. pagó el capitán"></label>
+          <p class="ayuda nota-abono" data-nota-abono>${esc(PG.notaAbono(c.saldo, Math.max(0, c.saldo), sugerido, false))}</p>
+          <button class="btn green" type="submit">${ICO.mas} Registrar abono</button>
+        </form>
+        <details class="mas"><summary>Agregar un cargo extra (inscripción, multa…)</summary>
+          <form class="form-pago" data-form="cargo" data-id="${id}" autocomplete="off">
+            <label class="f ancho">Concepto<input type="text" name="nota" required maxlength="120" placeholder="Ej. Inscripción"></label>
+            <label class="f">Monto<span class="moneda"><span>$</span><input type="number" name="monto" min="1" step="any" inputmode="decimal" required></span></label>
+            <label class="f">Fecha<input type="date" name="fecha" value="${hoy}"></label>
+            <button class="btn" type="submit">${ICO.mas} Agregar cargo</button>
+          </form>
+        </details>
+
+        <div><span class="f-label">Partidos y cargos</span>
+          ${filasCargos ? `<div class="tabla-wrap"><table class="tabla mini"><thead><tr><th>Fecha</th><th class="izq">Concepto</th><th>Cargo</th><th>Pagado</th><th>Estado</th><th></th></tr></thead><tbody>${filasCargos}</tbody></table></div>`
+            : '<p class="muted small" style="margin:0">Sin partidos programados todavía.</p>'}</div>
+        <div><span class="f-label">Abonos registrados</span>
+          ${filasAbonos ? `<div class="tabla-wrap"><table class="tabla mini"><thead><tr><th>Fecha</th><th>Monto</th><th>Forma</th><th class="izq">Abono a</th><th class="izq">Nota</th><th>Registrado</th><th></th></tr></thead><tbody>${filasAbonos}</tbody></table></div>`
+            : '<p class="muted small" style="margin:0">Todavía no hay abonos.</p>'}</div>
+
+        <div class="cuenta-img">
+          <span class="f-label">Imagen para enviar por WhatsApp</span>
+          <div class="img-cuenta" id="img-cuenta-${id}">${img && img.url ? `<img src="${img.url}" alt="Estado de cuenta de ${esc(e.nombre)}">` : '<span class="muted small">Generando imagen…</span>'}</div>
+          <div class="img-acc">
+            <button class="btn green" data-act="compartir-cuenta" data-id="${id}">${ICO.subir} Enviar por WhatsApp</button>
+            <button class="btn" data-act="copiar-cuenta" data-id="${id}">Copiar imagen</button>
+            <button class="btn ghost" data-act="descargar-cuenta" data-id="${id}">${ICO.bajar} Descargar</button>
+          </div>
+        </div>
+      </div>
+    </details>`;
+  }
+
+  /* Imagen del estado de cuenta: se prepara al abrir el equipo para poder compartirla al instante */
+  function datosImagen(t, e) {
+    const pt = PG.torneo(S.pagos, t.id);
+    const ahora = new Date();
+    return {
+      torneo: t.nombre,
+      equipo: { nombre: e.nombre, logo: e.logo, jugadores: e.jugadores },
+      cuenta: PG.cuenta(t, pt, e),
+      fechaLarga: ahora.toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }),
+      generado: ahora.toLocaleString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+    };
+  }
+  const claveImagen = d => JSON.stringify([d.torneo, d.equipo, d.cuenta.costo, d.cuenta.cargos.map(c => [c.id, c.fecha, c.monto, c.pagado, c.concepto, c.resultado]),
+    d.cuenta.abonos.map(a => [a.id, a.monto, a.metodo, a.partidoId]), d.fechaLarga]);
+
+  async function prepararImagen(e) {
+    const t = torneo();
+    if (!t || !S.pagos) return null;
+    const d = datosImagen(t, e);
+    const clave = claveImagen(d);
+    const previa = S.imgCuenta[e.id];
+    if (previa && previa.clave === clave) return previa;
+    if (previa && previa.generando === clave) return previa.promesa;
+    const promesa = PG.generarImagen(d).then(blob => {
+      if (!blob) return null;
+      if (S.imgCuenta[e.id] && S.imgCuenta[e.id].url) URL.revokeObjectURL(S.imgCuenta[e.id].url);
+      const r = { clave, blob, url: URL.createObjectURL(blob), nombre: `estado-de-cuenta-${P.slug(e.nombre)}.png`, texto: `Estado de cuenta de ${e.nombre} · ${t.nombre}` };
+      S.imgCuenta[e.id] = r;
+      const caja = document.getElementById(`img-cuenta-${e.id}`);
+      if (caja) caja.innerHTML = `<img src="${r.url}" alt="Estado de cuenta de ${esc(e.nombre)}">`;
+      return r;
+    });
+    S.imgCuenta[e.id] = Object.assign({}, previa || {}, { generando: clave, promesa });
+    return promesa;
+  }
+  function prepararImagenesAbiertas() {
+    if (S.seccion !== 'pagos' || !S.pagos) return;
+    const t = torneo();
+    if (!t) return;
+    S.abiertosPagos.forEach(id => { const e = t.equipos.find(x => x.id === id); if (e) prepararImagen(e); });
+  }
+
+  function descargarBlob(blob, nombre) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = nombre;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+
+  async function accionImagen(tipo, e) {
+    let r = S.imgCuenta[e.id];
+    const t = torneo();
+    const listo = r && r.blob && r.clave === claveImagen(datosImagen(t, e));
+    if (!listo) { toast('Preparando la imagen…'); r = await prepararImagen(e); }
+    if (!r || !r.blob) { toast('No se pudo generar la imagen.', 'err'); return; }
+    if (tipo === 'descargar') { descargarBlob(r.blob, r.nombre); return; }
+    if (tipo === 'copiar') {
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': r.blob })]);
+        toast('Imagen copiada. Pégala en el chat de WhatsApp (Ctrl + V).');
+      } catch (err) { descargarBlob(r.blob, r.nombre); toast('No se pudo copiar; se descargó la imagen para que la adjuntes.'); }
+      return;
+    }
+    const file = new File([r.blob], r.nombre, { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: r.texto, text: r.texto }); }
+      catch (err) { if (err && err.name !== 'AbortError') { descargarBlob(r.blob, r.nombre); toast('Se descargó la imagen; adjúntala en WhatsApp.'); } }
+    } else {
+      descargarBlob(r.blob, r.nombre);
+      toast('Imagen descargada. En computadora usa “Copiar imagen” y pégala en WhatsApp Web.');
+    }
+  }
+
+  function registrarMovimiento(f, tipo) {
+    const t = torneo();
+    if (!t || !S.pagos) return;
+    const e = t.equipos.find(x => x.id === f.dataset.id);
+    if (!e) return;
+    const fd = new FormData(f);
+    const monto = Math.round(P.num(fd.get('monto')) * 100) / 100;
+    if (!(monto > 0)) { toast('Escribe un monto mayor a cero.', 'err'); return; }
+    const pt = PG.torneo(S.pagos, t.id);
+    PG.equipo(pt, e.id).movimientos.push({
+      id: P.uid(), tipo, fecha: String(fd.get('fecha') || P.isoFecha(new Date())), monto,
+      partidoId: tipo === 'abono' ? String(fd.get('partido') || '') : '',
+      metodo: tipo === 'abono' ? (fd.get('metodo') === 'transferencia' ? 'transferencia' : 'efectivo') : '',
+      nota: String(fd.get('nota') || '').trim().slice(0, 120), creado: new Date().toISOString()
+    });
+    S.abiertosPagos.add(e.id);
+    cambioPagos();
+    const c = PG.cuenta(t, pt, e);
+    toast(tipo === 'abono'
+      ? `Abono de ${money(monto)} registrado a ${e.nombre}.${c.aFavor > 0 ? ` Le quedan ${money(c.aFavor)} a favor.` : ''}`
+      : `Cargo de ${money(monto)} agregado a ${e.nombre}.`);
+  }
+
+  /** Avisa, antes de registrar, qué pasará con el abono (si paga de más, cuánto queda a favor). */
+  function pintarNotaAbono(f) {
+    const nota = f.querySelector('[data-nota-abono]');
+    if (!nota) return;
+    const sel = f.elements.partido, opt = sel && sel.selectedOptions[0];
+    nota.textContent = PG.notaAbono(P.num(f.dataset.saldo), opt ? P.num(opt.dataset.falta) : 0,
+      P.num(f.elements.monto && f.elements.monto.value), !!(sel && sel.value));
+  }
+
   /* ---------- sección: información y reglamento ---------- */
-  const EJEMPLO_INFO = '# Reglamento\n- Los partidos son a ganar 3 de 5 sets.\n- **Tolerancia:** 10 minutos; después se pierde por W.O.\n\n# Premios\n1. Primer lugar: trofeo y medallas\n2. Segundo lugar: medallas\n\nInscripciones e informes: https://wa.me/...';
+  const EJEMPLO_INFO = '# Reglamento\n- Los partidos son a ganar 3 de 5 sets.\n- **Tolerancia:** 10 minutos; después se pierde por defoul.\n\n# Premios\n1. Primer lugar: trofeo y medallas\n2. Segundo lugar: medallas\n\nInscripciones e informes: https://wa.me/...';
 
   function secInfo(t) {
     const adjuntos = t.infoAdjuntos.map(a => {
@@ -587,11 +948,11 @@
         <div class="reglas">
           ${regla('ptsVictoria', 'Puntos por ganar')}
           ${regla('ptsDerrota', 'Puntos por perder')}
-          ${regla('ptsDerrotaWO', 'Puntos por perder por W.O.', 'Puede ser negativo')}
+          ${regla('ptsDerrotaWO', 'Puntos por perder por defoul', 'Puede ser negativo')}
           ${regla('setsParaGanar', 'Sets para ganar', '3 = a ganar 3 de 5', 1, 9)}
           ${regla('clasifican', 'Equipos que clasifican', 'Se marcan en verde · 0 = ninguno', 0, 99)}
         </div>
-        <p class="ayuda" style="margin:12px 0 0">No hay empates. Un W.O. cuenta como victoria ${r.setsParaGanar}-0 en sets.</p>
+        <p class="ayuda" style="margin:12px 0 0">No hay empates. Un defoul cuenta como victoria ${r.setsParaGanar}-0 en sets.</p>
       </section>
       ${secConexion()}
       <section class="card full">
@@ -670,8 +1031,11 @@
       }
     }
     if (!S.data.torneos.some(t => t.id === S.torneoId)) S.torneoId = S.data.torneos[0] ? S.data.torneos[0].id : null;
+    S.pagos = null;
+    S.imgCuenta = {};
     render();
     if (nuevo) toast('El archivo de datos aún no existe en GitHub: se creará la primera vez que publiques.');
+    cargarPagos().catch(() => { S.pagosEstado = 'error'; pintarEstadoPagos(); });
   }
 
   async function publicar() {
@@ -925,13 +1289,35 @@
       case 'borrar-partido': {
         if (!p) return;
         if (P.resultado(p, t.reglas).contado) {
-          const ok = await dialogo({ titulo: 'Eliminar partido', texto: 'Este partido ya tiene resultado. Si lo eliminas, la tabla se recalcula sin él.', ok: 'Eliminar', peligro: true });
+          const ok = await dialogo({ titulo: 'Eliminar partido', texto: 'Este partido ya tiene resultado. Si lo eliminas, la tabla se recalcula sin él y su cargo se quita de los pagos de los dos equipos.', ok: 'Eliminar', peligro: true });
           if (!ok) return;
         }
         t.partidos = t.partidos.filter(x => x !== p);
         cambio(true);
         return;
       }
+
+      case 'borrar-mov': {
+        if (!e || !S.pagos) return;
+        const pt = PG.torneo(S.pagos, t.id);
+        const movs = PG.equipo(pt, e.id).movimientos;
+        const m = movs.find(x => x.id === b.dataset.mov);
+        if (!m) return;
+        const ok = await dialogo({
+          titulo: m.tipo === 'abono' ? 'Borrar abono' : 'Quitar cargo',
+          texto: `${m.tipo === 'abono' ? 'Abono' : 'Cargo'} de ${money(m.monto)}${m.fecha ? ` del ${P.fmtFecha(m.fecha)}` : ''} de ${e.nombre}. El saldo se recalcula.`,
+          ok: 'Borrar', peligro: true
+        });
+        if (!ok) return;
+        PG.equipo(pt, e.id).movimientos = movs.filter(x => x.id !== m.id);
+        S.pagos.borrados.push(m.id);
+        cambioPagos();
+        return;
+      }
+      case 'compartir-cuenta': if (e) accionImagen('compartir', e); return;
+      case 'copiar-cuenta': if (e) accionImagen('copiar', e); return;
+      case 'descargar-cuenta': if (e) accionImagen('descargar', e); return;
+      case 'reintentar-pagos': await cargarPagos(); render(); return;
 
       case 'borrar-adj': {
         t.infoAdjuntos = t.infoAdjuntos.filter(a => a.id !== b.dataset.adj);
@@ -1010,6 +1396,7 @@
   function enviar(f) {
     const t = torneo();
     if (!t) return;
+    if (f.dataset.form === 'abono' || f.dataset.form === 'cargo') { registrarMovimiento(f, f.dataset.form); return; }
     const fd = new FormData(f);
     const existe = nombre => t.equipos.some(x => x.nombre.trim().toLowerCase() === nombre.trim().toLowerCase());
     const jugadoresDe = nombres => nombres.map(n => ({ id: P.uid(), nombre: n.slice(0, 40), foto: '' }));
@@ -1070,6 +1457,16 @@
 
     switch (ch) {
       case 'ui': S[k] = val; render(); return;
+
+      case 'pago-cfg': {
+        if (!S.pagos) return;
+        const pt = PG.torneo(S.pagos, t.id);
+        if (k === 'costoPartido') pt.costoPartido = Math.max(0, Math.round(P.num(val)));
+        else if (k === 'cobrarWO') pt.cobrarWO = !!val;
+        pt.ts = new Date().toISOString();
+        cambioPagos();
+        return;
+      }
 
       case 'prog': {
         const pr = prog(t);
@@ -1162,16 +1559,31 @@
     if (el.id === 'archivo-importar') { importar(el); return; }
     if (el.dataset && el.dataset.img && S.data) { subirImagen(el); return; }
     if (el.dataset && el.dataset.adjunto && S.data) { subirAdjuntos(el); return; }
+    if (el.dataset && el.dataset.autofill) {   // al elegir un partido, sugiere lo que falta pagar de él
+      const opt = el.selectedOptions[0], monto = el.form && el.form.elements.monto;
+      const falta = opt ? P.num(opt.dataset.falta) : 0;
+      if (monto && falta > 0) monto.value = falta;
+      if (el.form) pintarNotaAbono(el.form);
+      return;
+    }
     if (el.dataset && el.dataset.ch && S.data) editar(el);
   });
   // El reglamento se guarda mientras escribes (no solo al salir del campo)
   document.addEventListener('input', ev => {
     if (ev.target.dataset && ev.target.dataset.vivo === 'info' && S.data) escribiendoInfo(ev.target);
+    const f = ev.target.form;
+    if (f && f.dataset.form === 'abono' && ev.target.name === 'monto') pintarNotaAbono(f);
   });
   // Recuerda qué equipos están abiertos en el editor
   document.addEventListener('toggle', ev => {
     const d = ev.target;
-    if (d && d.matches && d.matches('details.eq-ed')) {
+    if (d && d.matches && d.matches('details.cuenta')) {
+      if (d.open) {
+        S.abiertosPagos.add(d.dataset.cuenta);
+        const t = torneo(), e = t && t.equipos.find(x => x.id === d.dataset.cuenta);
+        if (e) prepararImagen(e);
+      } else S.abiertosPagos.delete(d.dataset.cuenta);
+    } else if (d && d.matches && d.matches('details.eq-ed')) {
       if (d.open) S.abiertos.add(d.dataset.eq); else S.abiertos.delete(d.dataset.eq);
     }
   }, true);

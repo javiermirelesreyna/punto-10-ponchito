@@ -16,7 +16,7 @@
   const REGLAS_DEF = {
     ptsVictoria: 3,    // puntos por partido ganado
     ptsDerrota: 0,     // puntos por partido perdido
-    ptsDerrotaWO: 0,   // puntos por perder por W.O. (puede ser negativo)
+    ptsDerrotaWO: 0,   // puntos por perder por defoul (puede ser negativo)
     setsParaGanar: 3,  // 3 = se juega a ganar 3 de 5 sets
     clasifican: 0      // equipos marcados en zona de clasificación (0 = ninguno)
   };

@@ -77,7 +77,7 @@
     let centro;
     if (r.contado) {
       centro = `<div class="sc"><b class="${gL ? 'win' : ''}">${r.sl}</b><span>-</span><b class="${gV ? 'win' : ''}">${r.sv}</b></div>` +
-        (r.wo ? '<div class="sets">W.O.</div>' : '');
+        (r.wo ? '<div class="sets">Defoul</div>' : '');
     } else if (p.estado === 'pospuesto') {
       centro = '<span class="chip warn">Pospuesto</span>';
     } else {
