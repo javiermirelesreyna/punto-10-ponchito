@@ -2,15 +2,15 @@
    Punto 10 Fútbol Tenis — service worker (app instalable y modo sin conexión)
    Al publicar una versión nueva del sitio, sube el número de VERSION.
    ===================================================================== */
-const VERSION = 'punto10-v4';
+const VERSION = 'punto10-v6';
 const BASICOS = [
   './',
   'index.html',
   'manifest.webmanifest',
-  'config.js?v=4',
-  'assets/styles.css?v=4',
-  'assets/common.js?v=4',
-  'assets/public.js?v=4',
+  'config.js?v=6',
+  'assets/styles.css?v=6',
+  'assets/common.js?v=6',
+  'assets/public.js?v=6',
   'assets/logo.webp',
   'assets/logo-256.png',
   'assets/favicon.png',

@@ -60,15 +60,26 @@ Todo vive en GitHub (gratis): el sitio en **GitHub Pages** y los datos en el arc
    - En **Programar jornada** eliges el día de juego, los equipos que se enfrentan y, si quieres, la **hora** de cada partido; luego presionas **Agregar al rol**.
    - Los partidos se agrupan solos por semana: *"Semana del 16 al 20 de noviembre"*. Si todos los partidos del torneo son el mismo día (como el Sabatino), se muestra el día: *"Sábado, 21 de noviembre"*. No hay números de jornada, así un equipo puede llevar más partidos que otro.
    - Escribe los sets de cada equipo (a ganar 3 de 5, por ejemplo 3-1): el partido pasa a **Jugado** y la tabla se recalcula sola. Si el marcador no es válido (3-3, 2-1…) se marca en rojo y no cuenta hasta que lo corrijas.
-   - **W.O.**: si un equipo no se presenta, elige "W.O. · gana …" en el estado; cuenta como 3-0.
+   - **Defoul**: si un equipo no se presenta, elige "Defoul · gana …" en el estado; cuenta como 3-0.
    - Puedes cambiar el día, los equipos o borrar cualquier partido.
 3. **Estadística**: puedes corregir cualquier número (PG, PP, SG, SP, PTS). Lo que escribas se guarda como *ajuste manual* (casilla dorada) y se respeta aunque sigas capturando resultados. Sirve para sanciones, partidos de antes del sistema, etc. La *nota pública* aparece debajo de la tabla.
 4. **Información**: escribe el reglamento, premios, sede, contacto, etc. Aparece en la pestaña **Información** de la página pública con el título *"Reglamento e información del torneo"*. Formato sencillo: `# Título`, `- viñeta`, `1. lista`, `**negritas**` y enlaces https://… También puedes subir el cartel, fotos o el reglamento en PDF.
-5. **Configuración**: nombre, descripción y aviso del torneo, **torneo terminado** (pasa a *Anteriores* en la página pública y muestra al campeón), puntos por ganar (3) y por perder (0), puntos por perder por W.O., sets para ganar (3), cuántos equipos clasifican (se marcan en verde) y el enlace directo para compartir.
+5. **Configuración**: nombre, descripción y aviso del torneo, **torneo terminado** (pasa a *Anteriores* en la página pública y muestra al campeón), puntos por ganar (3) y por perder (0), puntos por perder por defoul, sets para ganar (3), cuántos equipos clasifican (se marcan en verde) y el enlace directo para compartir.
 6. **Vista previa** te muestra la página con tus cambios antes de publicarlos.
 7. Presiona **Publicar** (o `Ctrl + S`). En unos segundos todos lo ven.
 
 Los cambios sin publicar se guardan en tu dispositivo; si cierras la página, al volver te pregunta si quieres recuperarlos.
+
+### Pagos de los equipos (privado)
+La pestaña **Pagos** del panel lleva las cuentas de cada equipo y **nunca aparece en la página pública**:
+- Pones el **costo por partido** (lo que paga cada equipo). Cada partido programado le genera ese cargo; si cambias el costo, todos los adeudos se recalculan. Puedes elegir si los partidos de defoul (cuando un equipo no se presenta y el otro gana por default) también se cobran.
+- **Registrar abono:** fecha, monto, forma de pago (efectivo o transferencia), a qué se abona (un partido en específico o "pago del día", que se aplica a lo más antiguo que deba) y una nota opcional. Queda guardado cuándo y cuánto abonó cada equipo, y cuándo se registró.
+- El cargo de un partido aparece **en cuanto lo programas** en *Rol y resultados*, y **se quita si borras el partido**. Los totales indican cuántos partidos se cobraron (y cuántos están por jugar) y cuántos están pagados completos.
+- **Pagos de más / por adelantado:** si un equipo abona de más, lo que sobra se aplica a lo que deba; si no debe nada, queda **saldo a favor** y se usa solo en los siguientes partidos que le programes. Al escribir el monto, el panel te avisa cuánto le quedará a favor, y el equipo muestra "Saldo a favor" y para cuántos partidos le alcanza.
+- **Cargos extra** (inscripción, multas, etc.).
+- **Enviar por WhatsApp:** genera una imagen con el nombre del equipo, integrantes, partidos jugados y por jugar, abonos y el saldo a la fecha (o el saldo a favor). En el celular se abre el menú para compartir (elige WhatsApp); en la computadora usa **Copiar imagen** y pégala en WhatsApp Web.
+
+Los pagos se guardan solos en un **repositorio privado** aparte (`punto-10-ponchito-pagos`), porque el repositorio del sitio es público. Tu token necesita acceso a ese repositorio también: en GitHub → Settings → Developer settings → Fine-grained tokens → tu token → **Edit** → *Repository access* → agrega `punto-10-ponchito-pagos`. Si dos administradores registran pagos al mismo tiempo, se juntan sin perder ninguno.
 
 ### App para el público
 La página pública se puede **instalar como app** en el celular, con el ícono de Punto 10 y funcionando aunque no haya internet (muestra los últimos datos guardados):
