@@ -635,20 +635,20 @@
         : ['Saldo', 'verde', 'Al corriente'];
     const filasCargos = c.cargos.slice().reverse().map(x => {
       const [ec, et] = ESTADO_CARGO[x.estado];
-      return `<tr><td>${esc(x.fecha ? P.capital(P.fmtFecha(x.fecha)) : '—')}</td>
-        <td class="izq">${esc(x.concepto)}${x.resultado ? `<span class="muted small"> · ${esc(x.resultado)}</span>` : ''}</td>
-        <td>${money(x.monto)}</td><td>${money(x.pagado)}</td><td><span class="chip ${ec}">${et}</span></td>
-        <td>${x.tipo === 'extra' ? `<button class="btn icon danger sm" data-act="borrar-mov" data-id="${id}" data-mov="${esc(x.id)}" title="Quitar cargo" aria-label="Quitar cargo">${ICO.basura}</button>` : ''}</td></tr>`;
+      return `<tr><td class="m-fecha">${esc(x.fecha ? P.capital(P.fmtFecha(x.fecha)) : '—')}</td>
+        <td class="izq m-concepto">${esc(x.concepto)}${x.resultado ? `<span class="muted small"> · ${esc(x.resultado)}</span>` : ''}</td>
+        <td class="m-cargo" data-l="Cargo">${money(x.monto)}</td><td class="m-pagado" data-l="Pagado">${money(x.pagado)}</td><td class="m-estado"><span class="chip ${ec}">${et}</span></td>
+        <td class="m-acc">${x.tipo === 'extra' ? `<button class="btn icon danger sm" data-act="borrar-mov" data-id="${id}" data-mov="${esc(x.id)}" title="Quitar cargo" aria-label="Quitar cargo">${ICO.basura}</button>` : ''}</td></tr>`;
     }).join('');
     const nombrePartido = pid => { const x = c.cargos.find(k => k.id === pid); return x ? `${x.fecha ? P.fmtFecha(x.fecha) + ' · ' : ''}${x.concepto}` : 'Partido eliminado (se aplicó a lo pendiente)'; };
     const filasAbonos = c.abonos.slice().reverse().map(a => `<tr>
-        <td>${esc(a.fecha ? P.capital(P.fmtFecha(a.fecha)) : '—')}</td>
-        <td class="verde"><b>${money(a.monto)}</b></td>
-        <td>${esc(PG.nombreMetodo(a.metodo))}</td>
-        <td class="izq">${a.partidoId ? esc(nombrePartido(a.partidoId)) : 'Pago del día'}</td>
-        <td class="izq">${esc(a.nota)}</td>
-        <td class="muted small">${a.creado ? esc(new Date(a.creado).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) : ''}</td>
-        <td><button class="btn icon danger sm" data-act="borrar-mov" data-id="${id}" data-mov="${esc(a.id)}" title="Borrar abono" aria-label="Borrar abono">${ICO.basura}</button></td>
+        <td class="m-fecha">${esc(a.fecha ? P.capital(P.fmtFecha(a.fecha)) : '—')}</td>
+        <td class="verde m-monto"><b>${money(a.monto)}</b></td>
+        <td class="m-forma">${esc(PG.nombreMetodo(a.metodo))}</td>
+        <td class="izq m-dest" data-l="Abono a">${a.partidoId ? esc(nombrePartido(a.partidoId)) : 'Pago del día'}</td>
+        <td class="izq m-nota" data-l="Nota">${esc(a.nota)}</td>
+        <td class="muted small m-reg" data-l="Registrado">${a.creado ? esc(new Date(a.creado).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) : ''}</td>
+        <td class="m-acc"><button class="btn icon danger sm" data-act="borrar-mov" data-id="${id}" data-mov="${esc(a.id)}" title="Borrar abono" aria-label="Borrar abono">${ICO.basura}</button></td>
       </tr>`).join('');
     const img = S.imgCuenta[e.id];
 
@@ -685,10 +685,10 @@
         </details>
 
         <div><span class="f-label">Partidos y cargos</span>
-          ${filasCargos ? `<div class="tabla-wrap"><table class="tabla mini"><thead><tr><th>Fecha</th><th class="izq">Concepto</th><th>Cargo</th><th>Pagado</th><th>Estado</th><th></th></tr></thead><tbody>${filasCargos}</tbody></table></div>`
+          ${filasCargos ? `<div class="tabla-wrap"><table class="tabla mini movs cargos"><thead><tr><th>Fecha</th><th class="izq">Concepto</th><th>Cargo</th><th>Pagado</th><th>Estado</th><th></th></tr></thead><tbody>${filasCargos}</tbody></table></div>`
             : '<p class="muted small" style="margin:0">Sin partidos programados todavía.</p>'}</div>
         <div><span class="f-label">Abonos registrados</span>
-          ${filasAbonos ? `<div class="tabla-wrap"><table class="tabla mini"><thead><tr><th>Fecha</th><th>Monto</th><th>Forma</th><th class="izq">Abono a</th><th class="izq">Nota</th><th>Registrado</th><th></th></tr></thead><tbody>${filasAbonos}</tbody></table></div>`
+          ${filasAbonos ? `<div class="tabla-wrap"><table class="tabla mini movs abonos"><thead><tr><th>Fecha</th><th>Monto</th><th>Forma</th><th class="izq">Abono a</th><th class="izq">Nota</th><th>Registrado</th><th></th></tr></thead><tbody>${filasAbonos}</tbody></table></div>`
             : '<p class="muted small" style="margin:0">Todavía no hay abonos.</p>'}</div>
 
         <div class="cuenta-img">

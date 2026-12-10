@@ -879,7 +879,7 @@ details.mas form { display: grid; gap: 10px; margin-top: 10px; justify-items: st
 .form-pago input, .form-pago select { width: 100%; }
 .form-pago .moneda input[type="number"] { width: 100%; }
 @media (max-width: 420px) { .form-pago { grid-template-columns: 1fr 1fr; } .form-pago .ancho { grid-column: 1 / -1; } .form-pago .btn { grid-column: 1 / -1; } }
-details.mas .form-pago { margin-top: 10px; background: rgba(255, 200, 58, .05); border-color: rgba(255, 200, 58, .2); }
+details.mas .form-pago { justify-items: stretch; margin-top: 10px; background: rgba(255, 200, 58, .05); border-color: rgba(255, 200, 58, .2); }
 
 .tabla.mini { min-width: 520px; }
 .tabla.mini th, .tabla.mini td { padding: 7px 6px; font-size: .9rem; }
@@ -907,3 +907,50 @@ details.mas .form-pago { margin-top: 10px; background: rgba(255, 200, 58, .05); 
 @media (max-width: 700px) { .pagos-resumen.cuatro { grid-template-columns: repeat(2, 1fr); } }
 .form-pago .nota-abono { grid-column: 1 / -1; margin: 0; color: var(--text); font-size: .88rem; }
 .form-pago .nota-abono:empty { display: none; }
+
+/* En celular, cada cargo y cada abono se ve como tarjeta: todo cabe sin deslizar a los lados */
+@media (max-width: 700px) {
+  .tabla.movs { min-width: 0; display: block; }
+  .tabla.movs thead { display: none; }
+  .tabla.movs tbody { display: grid; gap: 8px; }
+  .tabla.movs tr {
+    display: grid;
+    gap: 4px 10px;
+    align-items: center;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: rgba(3, 12, 40, .45);
+  }
+  .tabla.movs td { display: block; padding: 0; border: 0; text-align: left; white-space: normal; min-width: 0; overflow-wrap: anywhere; font-size: .92rem; }
+  .tabla.movs td:empty { display: none; }
+  .tabla.movs td[data-l]::before { content: attr(data-l) ": "; color: var(--dim); font-size: .8rem; }
+  .tabla.movs .m-fecha { font-weight: 700; }
+  .tabla.movs .m-acc { justify-self: end; }
+
+  .tabla.cargos tr {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    grid-template-areas: "fecha fecha estado" "concepto concepto concepto" "cargo pagado acc";
+  }
+  .tabla.cargos .m-fecha { grid-area: fecha; }
+  .tabla.cargos .m-estado { grid-area: estado; justify-self: end; }
+  .tabla.cargos .m-concepto { grid-area: concepto; }
+  .tabla.cargos .m-cargo { grid-area: cargo; }
+  .tabla.cargos .m-pagado { grid-area: pagado; }
+  .tabla.cargos .m-acc { grid-area: acc; }
+
+  .tabla.abonos tr {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "fecha fecha monto" "dest dest dest" "nota nota nota" "forma reg acc";
+  }
+  .tabla.abonos .m-fecha { grid-area: fecha; }
+  .tabla.abonos .m-monto { grid-area: monto; justify-self: end; font-size: 1.05rem; }
+  .tabla.abonos .m-dest { grid-area: dest; }
+  .tabla.abonos .m-nota { grid-area: nota; }
+  .tabla.abonos .m-forma { grid-area: forma; color: var(--muted); font-weight: 600; }
+  .tabla.abonos .m-reg { grid-area: reg; font-size: .8rem; }
+  .tabla.abonos .m-acc { grid-area: acc; }
+}
+.form-pago input, .form-pago select { min-width: 0; }
+@media (max-width: 420px) { .form-pago { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 360px) { .form-pago { grid-template-columns: minmax(0, 1fr); } }
