@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "actualizado": "2026-12-12T16:46:26.808Z",
+  "actualizado": "2026-12-12T17:05:53.896Z",
   "torneos": [
     {
       "id": "intersemanal",
@@ -294,6 +294,16 @@
           "estado": "jugado",
           "sl": 0,
           "sv": 3
+        },
+        {
+          "id": "62h041xab",
+          "local": "16r0rbzk6",
+          "visita": "lsz5cgo5f",
+          "fecha": "2026-12-09",
+          "hora": "07:30",
+          "estado": "pendiente",
+          "sl": null,
+          "sv": null
         }
       ],
       "finalizado": false,
