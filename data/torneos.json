@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "actualizado": "2026-12-12T17:06:36.795Z",
+  "actualizado": "2026-12-14T02:10:33.917Z",
   "torneos": [
     {
       "id": "intersemanal",
@@ -304,6 +304,66 @@
           "estado": "jugado",
           "sl": 3,
           "sv": 1
+        },
+        {
+          "id": "wfhjwwriw",
+          "local": "0nnbfgo5f",
+          "visita": "kukx6go5f",
+          "fecha": "2026-12-14",
+          "hora": "19:30",
+          "estado": "pendiente",
+          "sl": null,
+          "sv": null
+        },
+        {
+          "id": "al71iwriw",
+          "local": "nxvb9go5f",
+          "visita": "qsi0igo5f",
+          "fecha": "2026-12-14",
+          "hora": "20:00",
+          "estado": "pendiente",
+          "sl": null,
+          "sv": null
+        },
+        {
+          "id": "t41lnwriw",
+          "local": "lsz5cgo5f",
+          "visita": "fu24g17hd",
+          "fecha": "2026-12-14",
+          "hora": "20:30",
+          "estado": "pendiente",
+          "sl": null,
+          "sv": null
+        },
+        {
+          "id": "28c9ny23y",
+          "local": "16r0rbzk6",
+          "visita": "w4xbego5f",
+          "fecha": "2026-12-15",
+          "hora": "19:30",
+          "estado": "pendiente",
+          "sl": null,
+          "sv": null
+        },
+        {
+          "id": "yquj9y23y",
+          "local": "16r0rbzk6",
+          "visita": "fu24g17hd",
+          "fecha": "2026-12-15",
+          "hora": "20:00",
+          "estado": "pendiente",
+          "sl": null,
+          "sv": null
+        },
+        {
+          "id": "1rsapy23y",
+          "local": "0nnbfgo5f",
+          "visita": "nxvb9go5f",
+          "fecha": "2026-12-15",
+          "hora": "20:30",
+          "estado": "pendiente",
+          "sl": null,
+          "sv": null
         }
       ],
       "finalizado": false,
