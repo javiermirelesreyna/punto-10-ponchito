@@ -19,7 +19,7 @@
   const fechaRe = /^\d{4}-\d{2}-\d{2}$/;
 
   /* ---------- modelo ---------- */
-  // { version, actualizado, borrados: [ids], torneos: { [torneoId]: { costoPartido, cobrarWO, ts,
+  // { version, actualizado, borrados: [ids], torneos: { [torneoId]: { costoPartido, cobrarWO, cobrarLiguilla, ts,
   //   equipos: { [equipoId]: { movimientos: [{ id, tipo: 'abono'|'cargo', fecha, monto, partidoId, nota, creado }] } } } } }
   const vacio = () => ({ version: 1, actualizado: null, borrados: [], torneos: {} });
 
@@ -31,7 +31,8 @@
     const ts = d.torneos && typeof d.torneos === 'object' ? d.torneos : {};
     Object.keys(ts).forEach(tid => {
       const t = ts[tid] || {};
-      const o = { costoPartido: Math.max(0, Math.round(P.num(t.costoPartido))), cobrarWO: t.cobrarWO !== false, ts: t.ts || null, equipos: {} };
+      const o = { costoPartido: Math.max(0, Math.round(P.num(t.costoPartido))), cobrarWO: t.cobrarWO !== false,
+        cobrarLiguilla: t.cobrarLiguilla !== false, ts: t.ts || null, equipos: {} };
       const eqs = t.equipos && typeof t.equipos === 'object' ? t.equipos : {};
       Object.keys(eqs).forEach(eid => {
         const movs = eqs[eid] && Array.isArray(eqs[eid].movimientos) ? eqs[eid].movimientos : [];
@@ -54,7 +55,7 @@
   }
 
   function torneo(pagos, tid) {
-    if (!pagos.torneos[tid]) pagos.torneos[tid] = { costoPartido: 0, cobrarWO: true, ts: null, equipos: {} };
+    if (!pagos.torneos[tid]) pagos.torneos[tid] = { costoPartido: 0, cobrarWO: true, cobrarLiguilla: true, ts: null, equipos: {} };
     return pagos.torneos[tid];
   }
   function equipo(pt, eid) {
@@ -71,7 +72,7 @@
     new Set([...Object.keys(a.torneos), ...Object.keys(b.torneos)]).forEach(tid => {
       const ta = a.torneos[tid], tb = b.torneos[tid];
       const base = !ta ? tb : !tb ? ta : (String(tb.ts || '') > String(ta.ts || '') ? tb : ta);
-      const o = { costoPartido: base.costoPartido, cobrarWO: base.cobrarWO, ts: base.ts, equipos: {} };
+      const o = { costoPartido: base.costoPartido, cobrarWO: base.cobrarWO, cobrarLiguilla: base.cobrarLiguilla, ts: base.ts, equipos: {} };
       const ids = new Set([...Object.keys((ta && ta.equipos) || {}), ...Object.keys((tb && tb.equipos) || {})]);
       ids.forEach(eid => {
         const mapa = new Map();
@@ -89,30 +90,47 @@
   /* ---------- estado de cuenta ---------- */
   const porFecha = (x, y) => (x.fecha || '9999').localeCompare(y.fecha || '9999');
 
-  /** Cargos (partidos programados o jugados × costo + cargos extra), abonos y saldo de un equipo.
-      El cargo aparece en cuanto el partido se programa y se quita si el partido se borra. */
+  /** Partidos del equipo en el rol y en la liguilla, por fecha y hora. */
+  function juegosDe(t, eid) {
+    const out = [];
+    t.partidos.forEach(p => {
+      if (!p.local || !p.visita || p.local === p.visita || (p.local !== eid && p.visita !== eid)) return;
+      out.push({ id: p.id, local: p.local, visita: p.visita, fecha: p.fecha, hora: p.hora, estado: p.estado, r: P.resultado(p, t.reglas), fase: '' });
+    });
+    const lg = P.liguilla(t);
+    if (lg) lg.rondas.forEach(rd => rd.partidos.forEach(x => {
+      if (x.pase || !x.local || !x.visita || x.local === x.visita || (x.local !== eid && x.visita !== eid)) return;
+      out.push({ id: x.m.id, local: x.local, visita: x.visita, fecha: x.m.fecha, hora: x.m.hora, estado: x.m.estado, r: x.res,
+        fase: rd.nombre === 'Semifinales' ? 'Semifinal' : rd.nombre });
+    }));
+    return out.sort((a, b) => (a.fecha || '9999').localeCompare(b.fecha || '9999') || (a.hora || '99').localeCompare(b.hora || '99'));
+  }
+
+  /** Cargos (partidos con resultado × costo + cargos extra), abonos y saldo de un equipo.
+      Un partido se cobra en cuanto tiene resultado (jugado o defoul); los programados se muestran aparte, sin cobrar. */
   function cuenta(t, pt, e) {
     const costo = pt.costoPartido;
-    const cargos = [];
-    P.partidosOrdenados(t).forEach(p => {
-      if (!p.local || !p.visita || p.local === p.visita) return;
-      if (p.local !== e.id && p.visita !== e.id) return;
-      const r = P.resultado(p, t.reglas);
-      if (r.wo && !pt.cobrarWO) return;
+    const cargos = [], programados = [];
+    juegosDe(t, e.id).forEach(p => {
+      const r = p.r;
       const rival = P.equipoPorId(t, p.local === e.id ? p.visita : p.local);
-      let resultado = p.estado === 'pospuesto' ? 'Pospuesto' : 'Por jugar';
-      if (r.contado) {
-        const gano = (r.ganador === 'local') === (p.local === e.id);
-        const mis = p.local === e.id ? r.sl : r.sv, suyos = p.local === e.id ? r.sv : r.sl;
-        resultado = `${gano ? 'Ganó' : 'Perdió'} ${mis}-${suyos}${r.wo ? ' (Defoul)' : ''}`;
+      const concepto = `vs ${rival ? rival.nombre : 'rival'}${p.fase ? ` · ${p.fase}` : ''}`;
+      if (!r.contado) {
+        programados.push({ id: p.id, fecha: p.fecha, hora: p.hora, rival: rival ? rival.nombre : 'Rival', concepto, fase: p.fase,
+          resultado: p.estado === 'pospuesto' ? 'Pospuesto' : 'Por jugar' });
+        return;
       }
+      if (r.wo && !pt.cobrarWO) return;
+      if (p.fase && pt.cobrarLiguilla === false) return;
+      const gano = (r.ganador === 'local') === (p.local === e.id);
+      const mis = p.local === e.id ? r.sl : r.sv, suyos = p.local === e.id ? r.sv : r.sl;
       cargos.push({
-        id: p.id, tipo: 'partido', fecha: p.fecha, monto: costo, jugado: r.contado,
-        rival: rival ? rival.nombre : 'Rival', concepto: `vs ${rival ? rival.nombre : 'rival'}`, resultado
+        id: p.id, tipo: 'partido', fecha: p.fecha, monto: costo, jugado: true, fase: p.fase,
+        rival: rival ? rival.nombre : 'Rival', concepto, resultado: `${gano ? 'Ganó' : 'Perdió'} ${mis}-${suyos}${r.wo ? ' (Defoul)' : ''}`
       });
     });
     const partidos = cargos.length;
-    const jugados = cargos.filter(c => c.jugado).length;
+    const jugados = partidos;
     const movs = (pt.equipos[e.id] && pt.equipos[e.id].movimientos) || [];
     movs.filter(m => m.tipo === 'cargo').forEach(m =>
       cargos.push({ id: m.id, tipo: 'extra', fecha: m.fecha, monto: m.monto, concepto: m.nota || 'Cargo extra', mov: m }));
@@ -148,7 +166,7 @@
     const aFavor = Math.max(0, -saldo);
     const partidosPagados = cargos.filter(c => c.tipo === 'partido' && c.estado === 'pagado').length;
     return {
-      costo, partidos, jugados, porJugar: partidos - jugados, cargos, abonos, extras,
+      costo, partidos, jugados, porJugar: programados.length, programados, cargos, abonos, extras,
       montoPartidos: partidos * costo,
       montoExtras: extras.reduce((s, c) => s + c.monto, 0),
       partidosPagados,
@@ -285,7 +303,7 @@
     // Partidos y cargos
     const c = d.cuenta;
     ctx.fillStyle = C.verde; ctx.font = `700 30px ${DISPLAY}`;
-    ctx.fillText(c.porJugar ? `PARTIDOS: ${plural(c.jugados, 'JUGADO', 'JUGADOS')} · ${c.porJugar} POR JUGAR` : `PARTIDOS JUGADOS: ${c.jugados}`, M, y);
+    ctx.fillText(`PARTIDOS JUGADOS: ${c.jugados}`, M, y);
     ctx.textAlign = 'right'; ctx.fillStyle = C.suave; ctx.font = `400 26px ${BODY}`;
     ctx.fillText(`${fmtMoneda(c.costo)} por partido`, W - M, y); ctx.textAlign = 'left';
     y += 20;
@@ -299,7 +317,7 @@
     }
     if (!filas.length) {
       ctx.fillStyle = C.suave; ctx.font = `400 28px ${BODY}`;
-      ctx.fillText('Todavía no tiene partidos.', M + 28, fy + 38);
+      ctx.fillText(c.programados.length ? 'Todavía no juega: no hay nada que cobrar.' : 'Todavía no tiene partidos.', M + 28, fy + 38);
     }
     filas.forEach((f, i) => {
       const cy = fy + i * alto + 38;
@@ -328,6 +346,36 @@
     });
     y += panelH + 40;
 
+    // Partidos programados: se muestran, pero no se cobran hasta que tengan resultado
+    if (c.programados.length) {
+      ctx.fillStyle = C.verde; ctx.font = `700 30px ${DISPLAY}`;
+      ctx.fillText(`PARTIDOS PROGRAMADOS: ${c.programados.length}`, M, y);
+      ctx.textAlign = 'right'; ctx.fillStyle = C.suave; ctx.font = `400 26px ${BODY}`;
+      ctx.fillText('Se cobran al jugarse', W - M, y); ctx.textAlign = 'left';
+      y += 20;
+      const prox = c.programados.slice(0, 10), masP = c.programados.length - prox.length;
+      const panelP = prox.length * alto + 24 + (masP ? 44 : 0);
+      rect(ctx, M, y, IW, panelP, 22); ctx.fillStyle = 'rgba(31, 99, 255, .14)'; ctx.fill(); ctx.strokeStyle = C.borde; ctx.lineWidth = 2; ctx.stroke();
+      prox.forEach((f, i) => {
+        const cy = y + 12 + i * alto + 38;
+        ctx.fillStyle = C.suave; ctx.font = `600 26px ${BODY}`;
+        ctx.fillText(f.fecha ? P.capital(P.fmtFecha(f.fecha)) : 'Sin fecha', M + 28, cy);
+        ctx.fillStyle = C.texto; ctx.font = `600 28px ${BODY}`;
+        let concepto = f.concepto;
+        while (ctx.measureText(concepto).width > 470 && concepto.length > 4) concepto = concepto.slice(0, -2) + '…';
+        ctx.fillText(concepto, M + 230, cy);
+        ctx.textAlign = 'right'; ctx.fillStyle = C.azul; ctx.font = `700 26px ${DISPLAY}`;
+        const cuando = f.resultado === 'Pospuesto' ? 'POSPUESTO' : f.hora ? P.fmtHora(f.hora).toUpperCase() : 'POR JUGAR';
+        ctx.fillText(cuando, M + IW - 28, cy); ctx.textAlign = 'left';
+        if (i < prox.length - 1) { ctx.fillStyle = 'rgba(110,155,255,.12)'; ctx.fillRect(M + 24, cy + 18, IW - 48, 1); }
+      });
+      if (masP) {
+        ctx.fillStyle = C.tenue; ctx.font = `400 24px ${BODY}`;
+        ctx.fillText(`… y ${masP} partidos más`, M + 28, y + 12 + prox.length * alto + 32);
+      }
+      y += panelP + 40;
+    }
+
     // Abonos: todos, en renglones
     ctx.fillStyle = C.verde; ctx.font = `700 30px ${DISPLAY}`;
     ctx.fillText(`ABONOS: ${c.abonos.length}`, M, y);
@@ -351,7 +399,7 @@
       ctx.fillText(a.fecha ? P.capital(P.fmtFecha(a.fecha)) : 'Sin fecha', M + 28, cy);
       ctx.fillStyle = C.suave; ctx.font = `400 26px ${BODY}`;
       ctx.fillText(nombreMetodo(a.metodo), M + 230, cy);
-      const cargo = a.partidoId ? c.cargos.find(x => x.id === a.partidoId) : null;
+      const cargo = a.partidoId ? (c.cargos.find(x => x.id === a.partidoId) || c.programados.find(x => x.id === a.partidoId)) : null;
       let destino = cargo ? cargo.concepto : 'Pago del día';
       ctx.fillStyle = C.texto; ctx.font = `600 26px ${BODY}`;
       while (ctx.measureText(destino).width > 330 && destino.length > 4) destino = destino.slice(0, -2) + '…';
@@ -364,7 +412,7 @@
     y += panelA + 40;
 
     // Resumen (discreto: el saldo es un renglón más)
-    const renglones = [[`Cargos · ${plural(c.partidos, 'partido', 'partidos')}`, fmtMoneda(c.montoPartidos), C.texto]];
+    const renglones = [[`Cargos · ${plural(c.partidos, 'partido jugado', 'partidos jugados')}`, fmtMoneda(c.montoPartidos), C.texto]];
     if (c.extras.length) {
       let etq = `Cargos extra (${c.extras.map(x => x.concepto).join(', ')})`;
       ctx.font = `400 28px ${BODY}`;
@@ -413,5 +461,5 @@
     return new Promise(res => fin.toBlob(b => res(b), 'image/png'));
   }
 
-  window.P10Pagos = { fmtMoneda, nombreMetodo, vacio, normalizar, torneo, equipo, mezclar, cuenta, notaAbono, generarImagen };
+  window.P10Pagos = { fmtMoneda, nombreMetodo, vacio, normalizar, torneo, equipo, mezclar, juegosDe, cuenta, notaAbono, generarImagen };
 })();

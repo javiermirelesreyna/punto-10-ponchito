@@ -9,8 +9,8 @@
   const $ = (s, r) => (r || document).querySelector(s);
 
   const PG = window.P10Pagos;
-  const SECCIONES = [['equipos', 'Equipos'], ['rol', 'Rol y resultados'], ['estadistica', 'Estadística'], ['pagos', 'Pagos'],
-    ['info', 'Información'], ['config', 'Configuración']];
+  const SECCIONES = [['equipos', 'Equipos'], ['rol', 'Rol y resultados'], ['liguilla', 'Liguilla'], ['estadistica', 'Estadística'],
+    ['pagos', 'Pagos'], ['galerias', 'Galerías'], ['info', 'Información'], ['config', 'Configuración']];
 
   const S = {
     data: null, conn: null, sha: null, torneoId: null, seccion: 'equipos',
@@ -18,7 +18,9 @@
     prog: null, irA: null, foco: null, abiertos: new Set(),
     // pagos (privados)
     pagos: null, pagosEstado: 'cargando', pagosError: '', pagosVersion: 0, guardandoPagos: false, otraVezPagos: false,
-    abiertosPagos: new Set(), imgCuenta: {}
+    abiertosPagos: new Set(), imgCuenta: {},
+    // galerías
+    abiertosGal: new Set(), subiendoGal: {}
   };
   let TONOS = new Map();
   const bdg = e => P.badge(e, '', e ? TONOS.get(e.id) : null);
@@ -35,7 +37,9 @@
     salir: svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>'),
     calendario: svg('<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>'),
     foto: svg('<path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="4"/>'),
-    chev: svg('<path d="M6 9l6 6 6-6"/>')
+    chev: svg('<path d="M6 9l6 6 6-6"/>'),
+    estrella: svg('<path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/>'),
+    trofeo: svg('<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>')
   };
 
   /* ---------- utilidades ---------- */
@@ -47,7 +51,7 @@
   const ordenados = t => t.equipos.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 
   function buscar(t, ds) {
-    const p = ds.pid ? t.partidos.find(x => x.id === ds.pid) || null : null;
+    const p = ds.pid ? t.partidos.find(x => x.id === ds.pid) || t.liguilla.partidos.find(x => x.id === ds.pid) || null : null;
     const e = ds.id ? t.equipos.find(x => x.id === ds.id) || null : null;
     return { p, e };
   }
@@ -201,14 +205,16 @@
   function vistaApp() {
     const t = torneo();
     if (t) { S.torneoId = t.id; TONOS = P.tonosEquipos(t); }
-    const torneos = S.data.torneos.map(x =>
-      `<button type="button" data-act="torneo" data-id="${esc(x.id)}" aria-pressed="${!!t && x.id === t.id}">${esc(x.nombre)}${x.finalizado ? ' · terminado' : ''}${x.visible ? '' : ' · oculto'}</button>`).join('');
+    const boton = x => `<button type="button" data-act="torneo" data-id="${esc(x.id)}" aria-pressed="${!!t && x.id === t.id}">${esc(x.nombre)}${x.visible ? '' : ' · oculto'}</button>`;
+    const terminados = S.data.torneos.filter(x => x.finalizado);
+    const torneos = S.data.torneos.filter(x => !x.finalizado).map(boton).join('') +
+      (terminados.length ? `<span class="seg-sep">Historial</span>${terminados.map(boton).join('')}` : '');
     let cuerpo;
     if (!t) {
       cuerpo = `<div class="card vacio" style="margin-top:20px"><p>No hay torneos. Crea uno con el botón <b>+ Torneo</b>.</p></div><div style="margin-top:16px">${secConexion()}</div>`;
     } else {
-      const sec = S.seccion === 'rol' ? secRol(t) : S.seccion === 'estadistica' ? secEstadistica(t)
-        : S.seccion === 'pagos' ? secPagos(t) : S.seccion === 'info' ? secInfo(t)
+      const sec = S.seccion === 'rol' ? secRol(t) : S.seccion === 'liguilla' ? secLiguilla(t) : S.seccion === 'estadistica' ? secEstadistica(t)
+        : S.seccion === 'pagos' ? secPagos(t) : S.seccion === 'galerias' ? secGalerias(t) : S.seccion === 'info' ? secInfo(t)
         : S.seccion === 'config' ? secConfig(t) : secEquipos(t);
       cuerpo = `<nav class="tabs" role="tablist" aria-label="Secciones">${SECCIONES.map(([id, n]) =>
         `<button type="button" role="tab" data-act="seccion" data-sec="${id}" aria-selected="${S.seccion === id}">${n}</button>`).join('')}</nav>${sec}`;
@@ -375,15 +381,18 @@
       ${vacio}${grupos}`;
   }
 
-  function partidoEd(t, p, opciones) {
-    const r = P.resultado(p, t.reglas);
+  /** Editor de un partido del rol o, con `lg` (cruce ya resuelto), de la liguilla. */
+  function partidoEd(t, p, opciones, lg) {
+    const ef = lg ? { local: lg.local, visita: lg.visita } : p;
+    const r = lg ? (lg.res || P.resultado(null, t.reglas)) : P.resultado(p, t.reglas);
     const g = t.reglas.setsParaGanar;
-    const L = P.equipoPorId(t, p.local), V = P.equipoPorId(t, p.visita);
+    const L = P.equipoPorId(t, ef.local), V = P.equipoPorId(t, ef.visita);
     const nomL = L ? L.nombre : 'equipo 1', nomV = V ? V.nombre : 'equipo 2';
+    const pase = !!(lg && lg.pase);
     const id = esc(p.id);
     const ids = `data-pid="${id}"`;
     const fk = k => `data-fk="p:${id}:${k}"`;
-    const wo = r.wo;
+    const wo = r.wo || pase;
     const valL = wo ? r.sl : (p.sl == null ? '' : p.sl);
     const valV = wo ? r.sv : (p.sv == null ? '' : p.sv);
 
@@ -391,32 +400,116 @@
       ['wo_visita', `Defoul · gana ${nomV}`], ['pospuesto', 'Pospuesto']];
 
     let res;
-    if (p.local && p.local === p.visita) res = '<span class="chip warn">Elige equipos distintos</span>';
+    if (pase) res = lg.ganador ? `<span class="chip ok">Pasa directo: ${esc(nomL === 'equipo 1' ? nomV : nomL)}</span>` : '<span class="chip warn">Sin equipos</span>';
+    else if (ef.local && ef.local === ef.visita) res = '<span class="chip warn">Elige equipos distintos</span>';
     else if (r.contado) res = `<span class="chip ok">Gana ${esc(r.ganador === 'local' ? nomL : nomV)} ${Math.max(r.sl, r.sv)}-${Math.min(r.sl, r.sv)}${wo ? ' (Defoul)' : ''}</span>`;
     else if (r.invalido) res = `<span class="chip warn">El ganador debe llevar ${g} sets</span>`;
     else if (p.estado === 'jugado') res = '<span class="chip warn">Falta el marcador</span>';
     else if (p.estado === 'pospuesto') res = '<span class="chip warn">Pospuesto</span>';
-    else if (!p.local || !p.visita) res = '<span class="chip">Elige los equipos</span>';
+    else if (!ef.local || !ef.visita) res = `<span class="chip">${lg ? 'Esperando a los ganadores' : 'Elige los equipos'}</span>`;
     else res = '<span class="chip">Por jugar</span>';
 
-    return `<div class="pe ${r.contado ? 'hecho' : r.invalido ? 'mal' : ''}" id="p-${id}">
+    return `<div class="pe ${r.contado || (pase && lg.ganador) ? 'hecho' : r.invalido ? 'mal' : ''}" id="p-${id}">
+      ${lg ? `<div class="pe-tit">${esc(P.capital(lg.nombre))}</div>` : ''}
       <div class="pe-match">
-        <select data-ch="partido" data-k="local" ${ids} ${fk('local')} aria-label="Primer equipo">${opciones(p.local)}</select>
+        <select data-ch="partido" data-k="local" ${ids} ${fk('local')} aria-label="Primer equipo">${opciones(p.local, 'l')}</select>
         <input type="number" inputmode="numeric" min="0" max="${g}" value="${valL}" data-ch="marcador" data-k="sl" ${ids} ${fk('sl')} ${wo ? 'disabled' : ''} aria-label="Sets de ${esc(nomL)}">
         <span class="muted">-</span>
         <input type="number" inputmode="numeric" min="0" max="${g}" value="${valV}" data-ch="marcador" data-k="sv" ${ids} ${fk('sv')} ${wo ? 'disabled' : ''} aria-label="Sets de ${esc(nomV)}">
-        <select data-ch="partido" data-k="visita" ${ids} ${fk('visita')} aria-label="Segundo equipo">${opciones(p.visita)}</select>
+        <select data-ch="partido" data-k="visita" ${ids} ${fk('visita')} aria-label="Segundo equipo">${opciones(p.visita, 'v')}</select>
       </div>
       <div class="pe-row">
         <input type="date" value="${esc(p.fecha)}" data-ch="partido" data-k="fecha" ${ids} ${fk('fecha')} aria-label="Día del partido">
         <input type="time" value="${esc(p.hora)}" data-ch="partido" data-k="hora" ${ids} ${fk('hora')} aria-label="Hora del partido" title="Hora (opcional)">
-        <select class="estado-sel" data-ch="partido" data-k="estado" ${ids} ${fk('estado')} aria-label="Estado del partido">
+        <select class="estado-sel" data-ch="partido" data-k="estado" ${ids} ${fk('estado')} ${pase ? 'disabled' : ''} aria-label="Estado del partido">
           ${estados.map(([v, nombre]) => `<option value="${v}" ${p.estado === v ? 'selected' : ''}>${esc(nombre)}</option>`).join('')}
         </select>
         ${res}
-        <button class="btn icon danger borrar" data-act="borrar-partido" ${ids} title="Eliminar partido" aria-label="Eliminar partido">${ICO.basura}</button>
+        ${lg ? '' : `<button class="btn icon danger borrar" data-act="borrar-partido" ${ids} title="Eliminar partido" aria-label="Eliminar partido">${ICO.basura}</button>`}
       </div>
     </div>`;
+  }
+
+  /* ---------- sección: liguilla ---------- */
+  const FORMATOS = [[0, 'Sin liguilla'], [2, 'Final directa · 2 equipos'], [4, 'Semifinales · 4 equipos'],
+    [8, 'Cuartos de final · 8 equipos'], [16, 'Octavos de final · 16 equipos']];
+
+  function tarjetaCampeon(t, lg) {
+    if (!lg || !lg.campeon) return '';
+    const C = P.equipoPorId(t, lg.campeon), Sc = P.equipoPorId(t, lg.subcampeon);
+    return `<section class="card campeon">
+      <div class="trofeo">${ICO.trofeo}</div>
+      <div class="campeon-txt"><p class="eyebrow">Campeón</p><h2 class="display gold-text">${esc(C ? C.nombre : '')}</h2>
+        ${Sc ? `<p class="muted">Subcampeón: <b>${esc(Sc.nombre)}</b></p>` : ''}</div>
+    </section>`;
+  }
+
+  function secLiguilla(t) {
+    const N = t.liguilla.equipos;
+    const lg = P.liguilla(t);
+    const hash = encodeURIComponent(t.id);
+    const cl = t.reglas.clasifican;
+    const cab = `<section class="card">
+        <div class="card-h"><h2>Liguilla</h2>${N ? `<a class="btn sm ghost" href="index.html?borrador=1#${hash}/liguilla" target="_blank" rel="noopener">${ICO.ojo} Ver en la página</a>` : ''}</div>
+        <p class="ayuda">Elige el formato y los cruces se acomodan con la tabla (el 1.º contra el último que califica, el 2.º contra el penúltimo…); puedes cambiar cualquier equipo a mano.
+          Los ganadores pasan solos a la siguiente ronda. Si califican menos equipos que lugares (por ejemplo 6 en cuartos), elige <b>Pasa directo</b> como rival de los mejores lugares.
+          Al capturar el resultado de la final aparecen el <b>campeón</b> y el <b>subcampeón</b> en la página.${cl ? ` En la tabla califican <b>${cl}</b> (se cambia en Configuración).` : ''}</p>
+        <div class="toolbar" style="margin:0">
+          <label class="f">Formato<select data-ch="liguilla" data-k="equipos" data-fk="lg:formato">
+            ${FORMATOS.map(([v, n]) => `<option value="${v}" ${v === N ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+          ${N ? `<button class="btn" data-act="lig-acomodar" style="align-self:flex-end">${ICO.recargar} Acomodar con la tabla</button>` : ''}
+        </div>
+      </section>`;
+    if (!lg) return cab;
+    const enLlave = new Set(lg.rondas[0].partidos.flatMap(x => [x.local, x.visita]).filter(id => id && id !== P.PASE));
+    const candidatos = enLlave.size ? ordenados(t).filter(e => enLlave.has(e.id)) : ordenados(t);
+    const lista = (arr, sel) => arr.map(e => `<option value="${esc(e.id)}" ${e.id === sel ? 'selected' : ''}>${esc(e.nombre)}</option>`).join('');
+    const opciones0 = sel => '<option value="">Equipo…</option>' + lista(ordenados(t), sel) +
+      `<option value="${P.PASE}" ${sel === P.PASE ? 'selected' : ''}>Pasa directo (sin rival)</option>`;
+    const opcionesN = x => (sel, lado) => {
+      const de = lado === 'l' ? x.deL : x.deV;
+      const quien = !sel && P.equipoPorId(t, lado === 'l' ? x.local : x.visita);
+      return `<option value="">${quien ? `${esc(quien.nombre)} · ganó ${esc(de)}` : `Ganador de ${esc(de)}`}</option>` + lista(candidatos, sel);
+    };
+    const rondas = lg.rondas.map(rd => {
+      const hechos = rd.partidos.filter(x => x.ganador).length;
+      return `<section class="card">
+        <div class="card-h"><h2>${esc(rd.nombre)}</h2><span class="muted small">${hechos === rd.partidos.length ? 'Ronda terminada' : `${hechos} de ${rd.partidos.length} definidos`}</span></div>
+        <div class="pe-lista">${rd.partidos.map(x => partidoEd(t, x.m, rd.ronda === 0 ? opciones0 : opcionesN(x), x)).join('')}</div>
+      </section>`;
+    }).join('');
+    return cab + tarjetaCampeon(t, lg) + rondas;
+  }
+
+  /** Acomoda la primera ronda con la tabla (1.º vs último que califica…) y deja automáticas las siguientes. */
+  function acomodarLiguilla(t) {
+    const N = t.liguilla.equipos;
+    const filas = P.calcularTabla(t);
+    const q = t.reglas.clasifican > 0 ? Math.min(t.reglas.clasifican, N) : N;
+    const de = lugar => (lugar <= q && filas[lugar - 1] ? filas[lugar - 1].equipo.id : P.PASE);
+    const s = P.siembra(N);
+    t.liguilla.partidos.forEach(m => {
+      if (m.ronda === 0) { m.local = de(s[2 * m.n]); m.visita = de(s[2 * m.n + 1]); }
+      else { m.local = ''; m.visita = ''; }
+    });
+  }
+
+  const ligConDatos = t => t.liguilla.partidos.some(m => m.sl != null || m.sv != null || m.estado !== 'pendiente' || m.fecha || m.hora);
+
+  async function cambiarFormatoLiguilla(t, n) {
+    if (n === t.liguilla.equipos) return;
+    if (t.liguilla.equipos && ligConDatos(t)) {
+      const ok = await dialogo({
+        titulo: n ? 'Armar una llave nueva' : 'Quitar la liguilla',
+        texto: n ? 'Se arma una llave nueva y se pierden las fechas y los resultados que capturaste en la liguilla.' : 'Se quita la liguilla con sus fechas y resultados.',
+        ok: n ? 'Armar llave nueva' : 'Quitar liguilla', peligro: true
+      });
+      if (!ok) { render(); return; }
+    }
+    t.liguilla = P.armarLiguilla({ equipos: n, partidos: [] });
+    if (n) acomodarLiguilla(t);
+    cambio(true);
+    if (n) toast('Llave armada con la tabla. Revisa los cruces y captura fechas y resultados.');
   }
 
   /* ---------- sección: estadística editable ---------- */
@@ -591,20 +684,21 @@
     return `<section class="card">
         <div class="card-h"><h2>Pagos</h2><span id="estado-pagos" class="estado-pagos ${cls}">${esc(txt)}</span></div>
         <p class="ayuda"><b>Solo tú ves esta sección.</b> Los pagos se guardan solos en tu repositorio privado y nunca aparecen en la página pública.
-          Cada equipo debe el costo por partido de cada partido que tiene programado o jugado; si cambias el costo, todos los adeudos se recalculan.</p>
+          Cada equipo debe el costo por partido de cada partido que <b>ya tiene resultado</b> (jugado o defoul). Los partidos programados aparecen en su cuenta, pero se cobran hasta que se juegan. Si cambias el costo, todos los adeudos se recalculan.</p>
         ${avisoRepoPagos()}
         <div class="pagos-config">
           <label class="f">Costo por partido (cada equipo)
             <span class="moneda"><span>$</span><input type="number" min="0" step="10" inputmode="numeric" value="${pt.costoPartido}" data-ch="pago-cfg" data-k="costoPartido" data-fk="pg:costo"></span></label>
           <label class="check"><input type="checkbox" data-ch="pago-cfg" data-k="cobrarWO" ${pt.cobrarWO ? 'checked' : ''}> Cobrar también los partidos de defoul</label>
+          ${t.liguilla.equipos ? `<label class="check"><input type="checkbox" data-ch="pago-cfg" data-k="cobrarLiguilla" ${pt.cobrarLiguilla !== false ? 'checked' : ''}> Cobrar también los partidos de liguilla</label>` : ''}
         </div>
         <div class="pagos-resumen cuatro">
-          <div><span>Cargos</span><b>${money(totalCargos)}</b><small>${plural(partidos, 'partido cobrado', 'partidos cobrados')}${porJugar ? ` · ${porJugar} por jugar` : ''}</small></div>
+          <div><span>Cargos</span><b>${money(totalCargos)}</b><small>${plural(partidos, 'partido jugado', 'partidos jugados')}${porJugar ? ` · ${porJugar} programados sin cobrar` : ''}</small></div>
           <div><span>Abonado</span><b class="verde">${money(totalAbonos)}</b><small>${plural(cuentas.reduce((s, x) => s + x.c.partidosPagados, 0), 'partido pagado', 'partidos pagados')}</small></div>
           <div><span>Por cobrar</span><b class="${pendiente > 0 ? 'oro' : 'verde'}">${money(pendiente)}</b><small>${plural(cuentas.filter(x => x.c.saldo > 0).length, 'equipo debe', 'equipos deben')}</small></div>
           <div><span>A favor</span><b class="verde">${money(aFavor)}</b><small>${plural(cuentas.filter(x => x.c.aFavor > 0).length, 'equipo pagó de más', 'equipos pagaron de más')}</small></div>
         </div>
-        <p class="ayuda" style="margin:12px 0 0">El cargo de cada partido aparece en cuanto lo programas en <b>Rol y resultados</b>; si borras el partido, su cargo se quita.
+        <p class="ayuda" style="margin:12px 0 0">El cargo de cada partido aparece en cuanto capturas su resultado en <b>Rol y resultados</b> (o en la <b>Liguilla</b>); si borras el partido o le quitas el resultado, su cargo se quita.
           Si un equipo abona de más, lo que sobra se aplica a lo que deba y, si no debe nada, queda <b>a favor</b> para sus próximos partidos.</p>
       </section>
       <section class="card">
@@ -640,7 +734,12 @@
         <td class="m-cargo" data-l="Cargo">${money(x.monto)}</td><td class="m-pagado" data-l="Pagado">${money(x.pagado)}</td><td class="m-estado"><span class="chip ${ec}">${et}</span></td>
         <td class="m-acc">${x.tipo === 'extra' ? `<button class="btn icon danger sm" data-act="borrar-mov" data-id="${id}" data-mov="${esc(x.id)}" title="Quitar cargo" aria-label="Quitar cargo">${ICO.basura}</button>` : ''}</td></tr>`;
     }).join('');
-    const nombrePartido = pid => { const x = c.cargos.find(k => k.id === pid); return x ? `${x.fecha ? P.fmtFecha(x.fecha) + ' · ' : ''}${x.concepto}` : 'Partido eliminado (se aplicó a lo pendiente)'; };
+    const nombrePartido = pid => {
+      const x = c.cargos.find(k => k.id === pid), y = c.programados.find(k => k.id === pid);
+      if (x) return `${x.fecha ? P.fmtFecha(x.fecha) + ' · ' : ''}${x.concepto}`;
+      if (y) return `${y.fecha ? P.fmtFecha(y.fecha) + ' · ' : ''}${y.concepto} (por jugar: se aplicó a lo pendiente)`;
+      return 'Partido eliminado (se aplicó a lo pendiente)';
+    };
     const filasAbonos = c.abonos.slice().reverse().map(a => `<tr>
         <td class="m-fecha">${esc(a.fecha ? P.capital(P.fmtFecha(a.fecha)) : '—')}</td>
         <td class="verde m-monto"><b>${money(a.monto)}</b></td>
@@ -654,15 +753,17 @@
 
     return `<details class="eq-ed cuenta" data-cuenta="${id}" ${S.abiertosPagos.has(e.id) ? 'open' : ''}>
       <summary>${bdg(e)}<span class="eq-ed-nom">${esc(e.nombre)}</span>
-        <span class="muted small">${plural(c.partidos, 'partido', 'partidos')}</span>${chip}<span class="chev">${ICO.chev}</span></summary>
+        <span class="muted small">${plural(c.partidos, 'jugado', 'jugados')}${c.porJugar ? ` · ${c.porJugar} por jugar` : ''}</span>${chip}<span class="chev">${ICO.chev}</span></summary>
       <div class="eq-ed-body">
         <div class="pagos-resumen chico">
           <div><span>Cargos</span><b>${money(c.totalCargos)}</b>
-            <small>${plural(c.partidos, 'partido', 'partidos')}${c.porJugar ? ` (${c.porJugar} por jugar)` : ''}${c.extras.length ? ` + ${plural(c.extras.length, 'extra', 'extras')}` : ''}</small></div>
+            <small>${plural(c.partidos, 'partido jugado', 'partidos jugados')}${c.extras.length ? ` + ${plural(c.extras.length, 'extra', 'extras')}` : ''}</small></div>
           <div><span>Abonado</span><b class="verde">${money(c.totalAbonos)}</b>
             <small>${plural(c.partidosPagados, 'partido pagado', 'partidos pagados')}</small></div>
           <div><span>${tSaldo}</span><b class="${cSaldo}">${money(Math.abs(c.saldo))}</b><small>${nSaldo}</small></div>
         </div>
+        ${c.programados.length ? `<div class="prog-cuenta"><span class="f-label">${plural(c.programados.length, 'partido programado', 'partidos programados')} · se cobran cuando tengan resultado</span>
+          <ul>${c.programados.map(x => `<li><b>${esc(x.fecha ? P.capital(P.fmtFecha(x.fecha)) : 'Sin fecha')}</b><span>${esc(x.concepto)}</span><span class="muted small">${esc(x.resultado === 'Pospuesto' ? 'Pospuesto' : x.hora ? P.fmtHora(x.hora) : 'Por jugar')}</span></li>`).join('')}</ul></div>` : ''}
 
         <form class="form-pago" data-form="abono" data-id="${id}" data-saldo="${c.saldo}" autocomplete="off">
           <label class="f">Fecha del abono<input type="date" name="fecha" value="${hoy}" required></label>
@@ -686,7 +787,7 @@
 
         <div><span class="f-label">Partidos y cargos</span>
           ${filasCargos ? `<div class="tabla-wrap"><table class="tabla mini movs cargos"><thead><tr><th>Fecha</th><th class="izq">Concepto</th><th>Cargo</th><th>Pagado</th><th>Estado</th><th></th></tr></thead><tbody>${filasCargos}</tbody></table></div>`
-            : '<p class="muted small" style="margin:0">Sin partidos programados todavía.</p>'}</div>
+            : `<p class="muted small" style="margin:0">${c.programados.length ? 'Todavía no juega ningún partido: no hay nada que cobrar.' : 'Sin partidos todavía.'}</p>`}</div>
         <div><span class="f-label">Abonos registrados</span>
           ${filasAbonos ? `<div class="tabla-wrap"><table class="tabla mini movs abonos"><thead><tr><th>Fecha</th><th>Monto</th><th>Forma</th><th class="izq">Abono a</th><th class="izq">Nota</th><th>Registrado</th><th></th></tr></thead><tbody>${filasAbonos}</tbody></table></div>`
             : '<p class="muted small" style="margin:0">Todavía no hay abonos.</p>'}</div>
@@ -717,6 +818,7 @@
     };
   }
   const claveImagen = d => JSON.stringify([d.torneo, d.equipo, d.cuenta.costo, d.cuenta.cargos.map(c => [c.id, c.fecha, c.monto, c.pagado, c.concepto, c.resultado]),
+    d.cuenta.programados.map(x => [x.id, x.fecha, x.hora, x.concepto, x.resultado]),
     d.cuenta.abonos.map(a => [a.id, a.monto, a.metodo, a.partidoId]), d.fechaLarga]);
 
   async function prepararImagen(e) {
@@ -809,6 +911,140 @@
     const sel = f.elements.partido, opt = sel && sel.selectedOptions[0];
     nota.textContent = PG.notaAbono(P.num(f.dataset.saldo), opt ? P.num(opt.dataset.falta) : 0,
       P.num(f.elements.monto && f.elements.monto.value), !!(sel && sel.value));
+  }
+
+  /* ---------- sección: galerías ---------- */
+  const galeriasOrdenadas = t => t.galerias.slice().sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+
+  /** Títulos sugeridos: los partidos del torneo (los más recientes primero). */
+  function titulosSugeridos(t) {
+    const out = [];
+    const lg = P.liguilla(t);
+    if (lg) lg.rondas.slice().reverse().forEach(rd => rd.partidos.forEach(x => {
+      const A = P.equipoPorId(t, x.local), B = P.equipoPorId(t, x.visita);
+      if (A && B) out.push({ titulo: `${rd.nombre === 'Final' ? 'Final' : P.capital(x.nombre)}: ${A.nombre} vs ${B.nombre}`, fecha: x.m.fecha });
+    }));
+    P.partidosOrdenados(t, null, true).forEach(p => {
+      const A = P.equipoPorId(t, p.local), B = P.equipoPorId(t, p.visita);
+      if (A && B && A !== B) out.push({ titulo: `${A.nombre} vs ${B.nombre}`, fecha: p.fecha });
+    });
+    return out.slice(0, 60);
+  }
+
+  function galeriaEd(g) {
+    const id = esc(g.id);
+    const subiendo = S.subiendoGal[g.id];
+    const fotos = g.fotos.map((f, i) => `<li>
+        ${P.imgTag(f.mini, '')}
+        <div class="gal-ed-acc">
+          ${i ? `<button class="btn icon sm" data-act="portada-foto" data-gal="${id}" data-foto="${esc(f.id)}" title="Usar como portada" aria-label="Usar como portada">${ICO.estrella}</button>` : '<span class="chip ok">Portada</span>'}
+          <button class="btn icon sm danger" data-act="borrar-foto" data-gal="${id}" data-foto="${esc(f.id)}" title="Quitar foto" aria-label="Quitar foto">${ICO.basura}</button>
+        </div>
+      </li>`).join('');
+    return `<details class="eq-ed gal-ed" data-gal="${id}" ${S.abiertosGal.has(g.id) ? 'open' : ''}>
+      <summary>
+        <span class="gal-portada">${g.fotos[0] ? P.imgTag(g.fotos[0].mini, '') : ICO.foto}</span>
+        <span class="eq-ed-nom">${esc(g.titulo)}</span>
+        <span class="muted small">${g.fecha ? esc(P.fmtFecha(g.fecha)) + ' · ' : ''}${plural(g.fotos.length, 'foto', 'fotos')}</span>
+        <span class="chev">${ICO.chev}</span>
+      </summary>
+      <div class="eq-ed-body">
+        <div class="eq-ed-fila">
+          <label class="f">Título<input type="text" value="${esc(g.titulo)}" data-ch="galeria" data-k="titulo" data-gal="${id}" data-fk="g:${id}:titulo" maxlength="80"></label>
+          <label class="f gal-fecha">Fecha<input type="date" value="${esc(g.fecha)}" data-ch="galeria" data-k="fecha" data-gal="${id}" data-fk="g:${id}:fecha"></label>
+        </div>
+        <div class="toolbar" style="margin:0">
+          <label class="btn green${subiendo ? ' subiendo' : ''}">${ICO.foto} Subir fotos<input type="file" accept="image/*" multiple hidden data-galeria="${id}"></label>
+          <span class="muted small" id="gal-prog-${id}">${esc(subiendo || '')}</span>
+          <span class="sep"></span>
+          <button class="btn sm danger" data-act="borrar-galeria" data-gal="${id}">${ICO.basura} Eliminar galería</button>
+        </div>
+        ${fotos ? `<ul class="gal-ed-fotos">${fotos}</ul>` : '<p class="muted small" style="margin:0">Sin fotos todavía. Puedes elegir varias a la vez.</p>'}
+      </div>
+    </details>`;
+  }
+
+  function secGalerias(t) {
+    const hoy = P.isoFecha(new Date());
+    const hash = encodeURIComponent(t.id);
+    const sug = titulosSugeridos(t);
+    const lista = galeriasOrdenadas(t);
+    return `<section class="card">
+        <div class="card-h"><h2>Nueva galería</h2>
+          <a class="btn sm ghost" href="index.html?borrador=1#${hash}/galerias" target="_blank" rel="noopener">${ICO.ojo} Ver en la página</a></div>
+        <p class="ayuda">Crea una galería para cada ocasión: un partido, la premiación de la final… Ponle título y fecha, súbele las fotos y presiona <b>Publicar</b>:
+          aparecen en la pestaña <b>Galerías</b> de la página pública. Las fotos se reducen solas para que carguen rápido.</p>
+        <form class="form-gal" data-form="galeria" autocomplete="off">
+          <label class="f">Título<input type="text" name="titulo" required maxlength="80" placeholder="Ej. Premiación de la final" data-fk="gal-nueva"></label>
+          <label class="f">Fecha<input type="date" name="fecha" value="${hoy}"></label>
+          ${sug.length ? `<label class="f">O toma el título de un partido<select data-gal-sugerido="1"><option value="">Elige un partido…</option>
+            ${sug.map(x => `<option data-titulo="${esc(x.titulo)}" data-fecha="${esc(x.fecha)}">${esc(x.fecha ? P.capital(P.fmtFecha(x.fecha)) + ' · ' : '')}${esc(x.titulo)}</option>`).join('')}</select></label>` : ''}
+          <button class="btn green" type="submit">${ICO.mas} Crear galería</button>
+        </form>
+      </section>
+      <section class="card">
+        <div class="card-h"><h2>Galerías · ${lista.length}</h2></div>
+        ${lista.length ? lista.map(galeriaEd).join('') : '<p class="muted" style="margin:0">Todavía no hay galerías en este torneo.</p>'}
+      </section>`;
+  }
+
+  async function subirFotos(input) {
+    const files = [...(input.files || [])];
+    input.value = '';
+    const t = torneo();
+    const g = t && t.galerias.find(x => x.id === input.dataset.galeria);
+    if (!g || !files.length) return;
+    if (S.subiendoGal[g.id]) { toast('Espera a que terminen de subirse las fotos anteriores.', 'err'); return; }
+    const avance = txt => {
+      S.subiendoGal[g.id] = txt;
+      const el = document.getElementById('gal-prog-' + g.id);
+      if (el) el.textContent = txt;
+    };
+    S.abiertosGal.add(g.id);
+    avance('Preparando fotos…');
+    render();
+    const LOTE = 8;                       // cada lote se sube en un solo cambio del repositorio
+    let n = 0, fallos = 0;
+    try {
+      for (let i = 0; i < files.length; i += LOTE) {
+        const listas = [];
+        for (const [j, file] of files.slice(i, i + LOTE).entries()) {
+          avance(`Preparando foto ${i + j + 1} de ${files.length}…`);
+          try {
+            const img = await cargarImagen(file);
+            const grande = await procesarImagen(file, OPC_IMG.galeria, img);
+            const mini = await procesarImagen(file, OPC_IMG.mini, img);
+            if (img.close) img.close();
+            listas.push({ id: P.uid(), grande, mini });
+          } catch (err) { fallos++; }
+        }
+        if (!listas.length) continue;
+        if (modoPrueba()) {
+          listas.forEach(x => g.fotos.push({ id: x.id, ruta: x.mini.url, mini: x.mini.url }));
+        } else {
+          const carpeta = `media/${P.slug(t.id)}/galerias/${g.id}`;
+          const archivos = [];
+          listas.forEach(x => {
+            x.ruta = `${carpeta}/${x.id}.${x.grande.ext}`;
+            x.rutaMini = `${carpeta}/${x.id}-mini.${x.mini.ext}`;
+            archivos.push({ ruta: x.ruta, base64: x.grande.base64 }, { ruta: x.rutaMini, base64: x.mini.base64 });
+          });
+          const antes = n;
+          await P.subirArchivosGitHub(repoDe(S.conn), S.conn.token, archivos, `Galería: ${g.titulo} (${plural(listas.length, 'foto', 'fotos')})`,
+            h => avance(`Subiendo a GitHub… ${Math.min(files.length, antes + Math.ceil(h / 2))} de ${files.length}`));
+          listas.forEach(x => { P.cacheImg[x.rutaMini] = x.mini.url; g.fotos.push({ id: x.id, ruta: x.ruta, mini: x.rutaMini }); });
+        }
+        n += listas.length;
+        cambio(true);                    // lo que ya subió queda guardado aunque falle el siguiente lote
+      }
+    } catch (err) {
+      toast(`No se pudieron subir todas las fotos: ${mensajeError(err)}`, 'err');
+    } finally {
+      delete S.subiendoGal[g.id];
+      render();
+    }
+    if (n) toast(`${plural(n, 'foto agregada', 'fotos agregadas')} a “${g.titulo}”${fallos ? ` (${fallos} no se pudieron leer)` : ''}. Presiona Publicar para que todos las vean.`);
+    else if (fallos) toast('No pude leer esas fotos. Prueba con JPG o PNG.', 'err');
   }
 
   /* ---------- sección: información y reglamento ---------- */
@@ -938,7 +1174,12 @@
           <label class="f">Descripción (días, sede)<input type="text" value="${esc(t.descripcion)}" data-ch="torneo" data-k="descripcion" data-fk="t:desc" maxlength="120" placeholder="Martes y jueves"></label>
           <label class="f">Aviso para el público (opcional)<textarea rows="3" data-ch="torneo" data-k="aviso" data-fk="t:aviso" maxlength="400" placeholder="Ej. Esta semana no hay jornada por día festivo.">${esc(t.aviso)}</textarea></label>
           <label class="check"><input type="checkbox" data-ch="torneo" data-k="visible" ${t.visible ? 'checked' : ''}> Mostrar este torneo en la página pública</label>
-          <label class="check"><input type="checkbox" data-ch="torneo" data-k="finalizado" ${t.finalizado ? 'checked' : ''}> Torneo terminado: pasa a “Anteriores” y muestra al campeón</label>
+          <div class="fila-fechas">
+            <label class="f">Inicio del torneo<input type="date" value="${esc(t.fechaInicio)}" data-ch="torneo" data-k="fechaInicio" data-fk="t:ini"></label>
+            <label class="f">Fin del torneo<input type="date" value="${esc(t.fechaFin)}" data-ch="torneo" data-k="fechaFin" data-fk="t:fin"></label>
+          </div>
+          <span class="small" style="color:var(--dim);margin-top:-6px">${t.fechaInicio || t.fechaFin ? `En la página se verá: “${esc(P.rangoFechas(t))}”.` : 'Las fechas se muestran en la página y en el historial.'}</span>
+          <label class="check"><input type="checkbox" data-ch="torneo" data-k="finalizado" ${t.finalizado ? 'checked' : ''}> Torneo terminado: pasa al Historial con su campeón y subcampeón</label>
           <div><span class="small muted">Enlace directo a este torneo</span>
             <div class="enlace"><code>${esc(enlace)}</code><button class="btn sm" data-act="copiar-enlace" data-url="${esc(enlace)}">${ICO.link} Copiar</button></div></div>
         </div>
@@ -950,7 +1191,7 @@
           ${regla('ptsDerrota', 'Puntos por perder')}
           ${regla('ptsDerrotaWO', 'Puntos por perder por defoul', 'Puede ser negativo')}
           ${regla('setsParaGanar', 'Sets para ganar', '3 = a ganar 3 de 5', 1, 9)}
-          ${regla('clasifican', 'Equipos que clasifican', 'Se marcan en verde · 0 = ninguno', 0, 99)}
+          ${regla('clasifican', 'Equipos que clasifican', 'Se marcan en verde y entran a la liguilla · 0 = ninguno', 0, 99)}
         </div>
         <p class="ayuda" style="margin:12px 0 0">No hay empates. Un defoul cuenta como victoria ${r.setsParaGanar}-0 en sets.</p>
       </section>
@@ -1116,7 +1357,9 @@
     logo: { modo: 'contener', lado: 256, alfa: true },      // cuadrado, sin recortar el logo
     foto: { modo: 'ajustar', ancho: 1280, alto: 960 },       // foto del equipo
     jugador: { modo: 'recortar', lado: 320 },               // cuadrada, centrada
-    info: { modo: 'ajustar', ancho: 1600, alto: 2400 }       // carteles e imágenes del reglamento
+    info: { modo: 'ajustar', ancho: 1600, alto: 2400 },      // carteles e imágenes del reglamento
+    galeria: { modo: 'ajustar', ancho: 1600, alto: 1600, calidad: 0.82 },   // foto de galería
+    mini: { modo: 'ajustar', ancho: 480, alto: 480, calidad: 0.78 }          // miniatura de galería
   };
 
   async function cargarImagen(file) {
@@ -1132,8 +1375,8 @@
   }
 
   /** Reduce y comprime la imagen en el dispositivo antes de subirla. */
-  async function procesarImagen(file, o) {
-    const img = await cargarImagen(file);
+  async function procesarImagen(file, o, cargada) {
+    const img = cargada || await cargarImagen(file);
     const w = img.width, h = img.height;
     if (!w || !h) throw new Error('imagen vacía');
     let sx = 0, sy = 0, sw = w, sh = h, cw, ch, dx = 0, dy = 0, dw, dh;
@@ -1155,10 +1398,11 @@
     const ctx = canvas.getContext('2d');
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
-    let url = canvas.toDataURL('image/webp', 0.85), ext = 'webp';
+    const q = o.calidad || 0.85;
+    let url = canvas.toDataURL('image/webp', q), ext = 'webp';
     if (!url.startsWith('data:image/webp')) {
       if (o.alfa) { url = canvas.toDataURL('image/png'); ext = 'png'; }
-      else { url = canvas.toDataURL('image/jpeg', 0.85); ext = 'jpg'; }
+      else { url = canvas.toDataURL('image/jpeg', q); ext = 'jpg'; }
     }
     return { url, ext, base64: url.slice(url.indexOf(',') + 1) };
   }
@@ -1203,6 +1447,10 @@
       html: `<div class="campos">
         <label class="f full">Nombre del torneo<input type="text" name="nombre" required maxlength="40" placeholder="Ej. Nocturno, Relámpago, Copa Punto 10" autofocus></label>
         <label class="f full">Descripción (opcional)<input type="text" name="descripcion" maxlength="120" placeholder="Ej. Domingos"></label>
+        <label class="f">Inicia<input type="date" name="fechaInicio"></label>
+        <label class="f">Termina (opcional)<input type="date" name="fechaFin"></label>
+        ${S.data.torneos.some(x => x.equipos.length) ? `<label class="f full">Equipos<select name="copiar"><option value="">Empezar sin equipos</option>
+          ${S.data.torneos.filter(x => x.equipos.length).map(x => `<option value="${esc(x.id)}">Copiar los de ${esc(x.nombre)} (${x.equipos.length})</option>`).join('')}</select></label>` : ''}
       </div>`,
       ok: 'Crear torneo', campos: true
     });
@@ -1214,6 +1462,13 @@
     while (S.data.torneos.some(t => t.id === id)) id = `${raiz}-${n++}`;
     const t = P.nuevoTorneo(nombre, id);
     t.descripcion = String(fd.get('descripcion') || '').trim();
+    t.fechaInicio = String(fd.get('fechaInicio') || '');
+    t.fechaFin = String(fd.get('fechaFin') || '');
+    const origen = S.data.torneos.find(x => x.id === fd.get('copiar'));
+    if (origen) {
+      t.equipos = origen.equipos.map(x => ({ id: P.uid(), nombre: x.nombre, logo: x.logo, foto: x.foto, ajustes: {}, notaAjuste: '',
+        jugadores: x.jugadores.map(j => ({ id: P.uid(), nombre: j.nombre, foto: j.foto })) }));
+    }
     S.data.torneos.push(t);
     S.torneoId = id;
     S.seccion = 'equipos';
@@ -1267,6 +1522,7 @@
         if (!ok) return;
         t.equipos = t.equipos.filter(x => x.id !== e.id);
         t.partidos = t.partidos.filter(x => x.local !== e.id && x.visita !== e.id);
+        t.liguilla.partidos.forEach(m => { if (m.local === e.id) m.local = ''; if (m.visita === e.id) m.visita = ''; });
         cambio(true);
         return;
       }
@@ -1318,6 +1574,36 @@
       case 'copiar-cuenta': if (e) accionImagen('copiar', e); return;
       case 'descargar-cuenta': if (e) accionImagen('descargar', e); return;
       case 'reintentar-pagos': await cargarPagos(); render(); return;
+
+      case 'lig-acomodar': {
+        if (ligConDatos(t)) {
+          const ok = await dialogo({ titulo: 'Acomodar con la tabla', texto: 'Los cruces de la primera ronda se vuelven a acomodar con la tabla y las siguientes rondas quedan automáticas. Las fechas y resultados capturados se conservan en su lugar de la llave.', ok: 'Acomodar' });
+          if (!ok) return;
+        }
+        acomodarLiguilla(t);
+        cambio(true);
+        toast('Cruces acomodados con la tabla.');
+        return;
+      }
+
+      case 'borrar-galeria': {
+        const g = t.galerias.find(x => x.id === b.dataset.gal);
+        if (!g) return;
+        const ok = await dialogo({ titulo: `Eliminar “${g.titulo}”`, texto: `Se quita la galería con sus ${plural(g.fotos.length, 'foto', 'fotos')} de la página (al publicar).`, ok: 'Eliminar', peligro: true });
+        if (!ok) return;
+        t.galerias = t.galerias.filter(x => x !== g);
+        cambio(true);
+        return;
+      }
+      case 'borrar-foto': case 'portada-foto': {
+        const g = t.galerias.find(x => x.id === b.dataset.gal);
+        const f = g && g.fotos.find(x => x.id === b.dataset.foto);
+        if (!f) return;
+        g.fotos = g.fotos.filter(x => x !== f);
+        if (act === 'portada-foto') g.fotos.unshift(f);
+        cambio(true);
+        return;
+      }
 
       case 'borrar-adj': {
         t.infoAdjuntos = t.infoAdjuntos.filter(a => a.id !== b.dataset.adj);
@@ -1403,7 +1689,15 @@
     const nuevo = (nombre, jugadores, extra) => Object.assign(
       { id: P.uid(), nombre: nombre.slice(0, 40), logo: '', foto: '', jugadores, ajustes: {}, notaAjuste: '' }, extra || {});
 
-    if (f.dataset.form === 'jugador') {
+    if (f.dataset.form === 'galeria') {
+      const titulo = String(fd.get('titulo') || '').trim();
+      if (!titulo) return;
+      const g = { id: P.uid(), titulo: titulo.slice(0, 80), fecha: String(fd.get('fecha') || ''), fotos: [] };
+      t.galerias.unshift(g);
+      S.abiertosGal.add(g.id);
+      cambio(true);
+      toast(`Galería “${g.titulo}” creada. Ábrela abajo y sube las fotos.`);
+    } else if (f.dataset.form === 'jugador') {
       const e = t.equipos.find(x => x.id === f.dataset.id);
       const nombre = String(fd.get('nombre') || '').trim();
       if (!e || !nombre) return;
@@ -1463,6 +1757,7 @@
         const pt = PG.torneo(S.pagos, t.id);
         if (k === 'costoPartido') pt.costoPartido = Math.max(0, Math.round(P.num(val)));
         else if (k === 'cobrarWO') pt.cobrarWO = !!val;
+        else if (k === 'cobrarLiguilla') pt.cobrarLiguilla = !!val;
         pt.ts = new Date().toISOString();
         cambioPagos();
         return;
@@ -1480,7 +1775,26 @@
         if (k === 'nombre') { const v = String(val).trim(); if (!v) { render(); return; } t.nombre = v; }
         else if (k === 'visible' || k === 'finalizado') t[k] = !!val;
         else t[k] = String(val).trim();
+        if (k === 'finalizado' && val) {           // al terminarlo, se llenan las fechas con los días de juego
+          const d = P.diasDeJuego(t);
+          const antes = !t.fechaInicio || !t.fechaFin;
+          if (!t.fechaInicio) t.fechaInicio = d.inicio;
+          if (!t.fechaFin) t.fechaFin = d.fin;
+          if (antes && (t.fechaInicio || t.fechaFin)) toast(`Fechas del torneo: ${P.rangoFechas(t)}. Puedes cambiarlas aquí.`);
+        }
         break;
+
+      case 'liguilla':
+        if (k === 'equipos') cambiarFormatoLiguilla(t, Number(val));
+        return;
+
+      case 'galeria': {
+        const g = t.galerias.find(x => x.id === el.dataset.gal);
+        if (!g) return;
+        if (k === 'titulo') { const v = String(val).trim(); if (!v) { render(); return; } g.titulo = v.slice(0, 80); }
+        else if (k === 'fecha') g.fecha = String(val);
+        break;
+      }
 
       case 'regla': {
         let v = Math.round(P.num(val));
@@ -1559,6 +1873,12 @@
     if (el.id === 'archivo-importar') { importar(el); return; }
     if (el.dataset && el.dataset.img && S.data) { subirImagen(el); return; }
     if (el.dataset && el.dataset.adjunto && S.data) { subirAdjuntos(el); return; }
+    if (el.dataset && el.dataset.galeria && S.data) { subirFotos(el); return; }
+    if (el.dataset && el.dataset.galSugerido) {     // llena el título y la fecha con el partido elegido
+      const opt = el.selectedOptions[0], f = el.form;
+      if (opt && opt.dataset.titulo && f) { f.elements.titulo.value = opt.dataset.titulo; if (opt.dataset.fecha) f.elements.fecha.value = opt.dataset.fecha; }
+      return;
+    }
     if (el.dataset && el.dataset.autofill) {   // al elegir un partido, sugiere lo que falta pagar de él
       const opt = el.selectedOptions[0], monto = el.form && el.form.elements.monto;
       const falta = opt ? P.num(opt.dataset.falta) : 0;
@@ -1583,6 +1903,8 @@
         const t = torneo(), e = t && t.equipos.find(x => x.id === d.dataset.cuenta);
         if (e) prepararImagen(e);
       } else S.abiertosPagos.delete(d.dataset.cuenta);
+    } else if (d && d.matches && d.matches('details.gal-ed')) {
+      if (d.open) S.abiertosGal.add(d.dataset.gal); else S.abiertosGal.delete(d.dataset.gal);
     } else if (d && d.matches && d.matches('details.eq-ed')) {
       if (d.open) S.abiertos.add(d.dataset.eq); else S.abiertos.delete(d.dataset.eq);
     }
