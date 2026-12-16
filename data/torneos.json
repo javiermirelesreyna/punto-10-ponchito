@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "actualizado": "2026-12-15T16:52:35.940Z",
+  "actualizado": "2026-12-16T01:43:47.600Z",
   "torneos": [
     {
       "id": "intersemanal",
@@ -341,9 +341,9 @@
           "visita": "w4xbego5f",
           "fecha": "2026-12-15",
           "hora": "19:30",
-          "estado": "pendiente",
-          "sl": null,
-          "sv": null
+          "estado": "jugado",
+          "sl": 3,
+          "sv": 0
         },
         {
           "id": "yquj9y23y",
@@ -351,9 +351,9 @@
           "visita": "fu24g17hd",
           "fecha": "2026-12-15",
           "hora": "20:00",
-          "estado": "pendiente",
-          "sl": null,
-          "sv": null
+          "estado": "jugado",
+          "sl": 3,
+          "sv": 0
         },
         {
           "id": "1rsapy23y",
@@ -361,9 +361,9 @@
           "visita": "nxvb9go5f",
           "fecha": "2026-12-15",
           "hora": "20:30",
-          "estado": "pendiente",
-          "sl": null,
-          "sv": null
+          "estado": "jugado",
+          "sl": 0,
+          "sv": 3
         },
         {
           "id": "sb9dwzm0h",
@@ -428,7 +428,14 @@
       ],
       "finalizado": false,
       "info": "",
-      "infoAdjuntos": []
+      "infoAdjuntos": [],
+      "fechaInicio": "",
+      "fechaFin": "",
+      "galerias": [],
+      "liguilla": {
+        "equipos": 0,
+        "partidos": []
+      }
     },
     {
       "id": "sabatino",
@@ -624,7 +631,14 @@
       ],
       "finalizado": false,
       "info": "",
-      "infoAdjuntos": []
+      "infoAdjuntos": [],
+      "fechaInicio": "",
+      "fechaFin": "",
+      "galerias": [],
+      "liguilla": {
+        "equipos": 0,
+        "partidos": []
+      }
     }
   ]
 }
