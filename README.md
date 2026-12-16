@@ -62,22 +62,24 @@ Todo vive en GitHub (gratis): el sitio en **GitHub Pages** y los datos en el arc
    - Escribe los sets de cada equipo (a ganar 3 de 5, por ejemplo 3-1): el partido pasa a **Jugado** y la tabla se recalcula sola. Si el marcador no es válido (3-3, 2-1…) se marca en rojo y no cuenta hasta que lo corrijas.
    - **Defoul**: si un equipo no se presenta, elige "Defoul · gana …" en el estado; cuenta como 3-0.
    - Puedes cambiar el día, los equipos o borrar cualquier partido.
-3. **Estadística**: puedes corregir cualquier número (PG, PP, SG, SP, PTS). Lo que escribas se guarda como *ajuste manual* (casilla dorada) y se respeta aunque sigas capturando resultados. Sirve para sanciones, partidos de antes del sistema, etc. La *nota pública* aparece debajo de la tabla.
-4. **Información**: escribe el reglamento, premios, sede, contacto, etc. Aparece en la pestaña **Información** de la página pública con el título *"Reglamento e información del torneo"*. Formato sencillo: `# Título`, `- viñeta`, `1. lista`, `**negritas**` y enlaces https://… También puedes subir el cartel, fotos o el reglamento en PDF.
-5. **Configuración**: nombre, descripción y aviso del torneo, **torneo terminado** (pasa a *Anteriores* en la página pública y muestra al campeón), puntos por ganar (3) y por perder (0), puntos por perder por defoul, sets para ganar (3), cuántos equipos clasifican (se marcan en verde) y el enlace directo para compartir.
-6. **Vista previa** te muestra la página con tus cambios antes de publicarlos.
-7. Presiona **Publicar** (o `Ctrl + S`). En unos segundos todos lo ven.
+3. **Liguilla**: elige el formato (final directa, semifinales, cuartos u octavos). Los cruces se acomodan con la tabla (1.º contra el último que califica, 2.º contra el penúltimo…) y puedes cambiar cualquier equipo a mano. Si califican menos equipos que lugares (por ejemplo 6 en cuartos), elige **Pasa directo** como rival de los mejores lugares. Capturas fecha, hora y sets igual que en el rol; los ganadores pasan solos a la siguiente ronda y, con el resultado de la final, la página muestra al **campeón** y al **subcampeón**.
+4. **Estadística**: puedes corregir cualquier número (PG, PP, SG, SP, PTS). Lo que escribas se guarda como *ajuste manual* (casilla dorada) y se respeta aunque sigas capturando resultados. Sirve para sanciones, partidos de antes del sistema, etc. La *nota pública* aparece debajo de la tabla.
+5. **Galerías**: crea una galería para cada ocasión (un partido, la premiación de la final…) con título y fecha; puedes tomar el título de un partido del torneo. Luego toca **Subir fotos** y elige varias a la vez: se reducen solas y se suben a GitHub en un solo paso. Puedes quitar fotos y elegir la **portada** (estrella). Aparecen en la pestaña **Galerías** de la página pública, con un visor para pasar las fotos con el dedo o las flechas y descargarlas.
+6. **Información**: escribe el reglamento, premios, sede, contacto, etc. Aparece en la pestaña **Información** de la página pública con el título *"Reglamento e información del torneo"*. Formato sencillo: `# Título`, `- viñeta`, `1. lista`, `**negritas**` y enlaces https://… También puedes subir el cartel, fotos o el reglamento en PDF.
+7. **Configuración**: nombre, descripción, **fechas de inicio y fin** y aviso del torneo, **torneo terminado** (pasa al **Historial** de la página pública con su campeón y subcampeón; si no pusiste fechas, se llenan con el primer y último día de juego), puntos por ganar (3) y por perder (0), puntos por perder por defoul, sets para ganar (3), cuántos equipos clasifican (se marcan en verde y entran a la liguilla) y el enlace directo para compartir.
+8. **Vista previa** te muestra la página con tus cambios antes de publicarlos.
+9. Presiona **Publicar** (o `Ctrl + S`). En unos segundos todos lo ven.
 
 Los cambios sin publicar se guardan en tu dispositivo; si cierras la página, al volver te pregunta si quieres recuperarlos.
 
 ### Pagos de los equipos (privado)
 La pestaña **Pagos** del panel lleva las cuentas de cada equipo y **nunca aparece en la página pública**:
-- Pones el **costo por partido** (lo que paga cada equipo). Cada partido programado le genera ese cargo; si cambias el costo, todos los adeudos se recalculan. Puedes elegir si los partidos de defoul (cuando un equipo no se presenta y el otro gana por default) también se cobran.
+- Pones el **costo por partido** (lo que paga cada equipo). Cada partido **con resultado** (jugado o defoul) le genera ese cargo; si cambias el costo, todos los adeudos se recalculan. Puedes elegir si los partidos de defoul y los de liguilla también se cobran.
 - **Registrar abono:** fecha, monto, forma de pago (efectivo o transferencia), a qué se abona (un partido en específico o "pago del día", que se aplica a lo más antiguo que deba) y una nota opcional. Queda guardado cuándo y cuánto abonó cada equipo, y cuándo se registró.
-- El cargo de un partido aparece **en cuanto lo programas** en *Rol y resultados*, y **se quita si borras el partido**. Los totales indican cuántos partidos se cobraron (y cuántos están por jugar) y cuántos están pagados completos.
-- **Pagos de más / por adelantado:** si un equipo abona de más, lo que sobra se aplica a lo que deba; si no debe nada, queda **saldo a favor** y se usa solo en los siguientes partidos que le programes. Al escribir el monto, el panel te avisa cuánto le quedará a favor, y el equipo muestra "Saldo a favor" y para cuántos partidos le alcanza.
+- El cargo de un partido aparece **en cuanto capturas su resultado**, y se quita si borras el partido o le quitas el resultado. Así, si le mandas su estado de cuenta a un equipo antes de que juegue, solo debe lo que ya jugó. Sus **partidos programados** aparecen aparte (fecha, rival y hora) con la nota *"se cobran cuando tengan resultado"*.
+- **Pagos de más / por adelantado:** si un equipo abona de más, lo que sobra se aplica a lo que deba; si no debe nada, queda **saldo a favor** y se usa solo en sus siguientes partidos, en cuanto se jueguen. Al escribir el monto, el panel te avisa cuánto le quedará a favor, y el equipo muestra "Saldo a favor" y para cuántos partidos le alcanza.
 - **Cargos extra** (inscripción, multas, etc.).
-- **Enviar por WhatsApp:** genera una imagen con el nombre del equipo, integrantes, partidos jugados y por jugar, abonos y el saldo a la fecha (o el saldo a favor). En el celular se abre el menú para compartir (elige WhatsApp); en la computadora usa **Copiar imagen** y pégala en WhatsApp Web.
+- **Enviar por WhatsApp:** genera una imagen con el nombre del equipo, integrantes, partidos jugados (con su cargo), partidos programados (sin cargo), abonos y el saldo a la fecha (o el saldo a favor). En el celular se abre el menú para compartir (elige WhatsApp); en la computadora usa **Copiar imagen** y pégala en WhatsApp Web.
 
 Los pagos se guardan solos en un **repositorio privado** aparte (`punto-10-ponchito-pagos`), porque el repositorio del sitio es público. Tu token necesita acceso a ese repositorio también: en GitHub → Settings → Developer settings → Fine-grained tokens → tu token → **Edit** → *Repository access* → agrega `punto-10-ponchito-pagos`. Si dos administradores registran pagos al mismo tiempo, se juntan sin perder ninguno.
 
@@ -88,8 +90,10 @@ La página pública se puede **instalar como app** en el celular, con el ícono 
 
 Al subir una versión nueva del sitio, cambia el número `VERSION` en `sw.js` para que las apps instaladas se actualicen.
 
-### Agregar más torneos
-Botón **+ Torneo** en el panel. Cada torneo tiene su propio enlace, por ejemplo `https://javiermirelesreyna.github.io/punto-10-ponchito/#sabatino`.
+### Agregar más torneos e historial
+Botón **+ Torneo** en el panel: le pones nombre, fechas y, si quieres, copias los equipos de otro torneo. Cada torneo tiene su propio enlace, por ejemplo `https://javiermirelesreyna.github.io/punto-10-ponchito/#sabatino`.
+
+Cuando un torneo termina, márcalo como **terminado** en *Configuración*: en la página pública pasa al botón **Historial**, donde la gente ve cada torneo anterior con sus fechas, campeón y subcampeón, y puede abrirlo para ver la tabla final, resultados, liguilla y galerías. Los pagos de cada torneo se llevan por separado.
 
 ### Respaldos
 En **Configuración → Conexión y respaldo** puedes descargar un respaldo (`.json`) e importarlo después. Además, GitHub guarda el historial de cada publicación en el archivo `data/torneos.json` (pestaña *History*).
