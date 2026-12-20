@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "actualizado": "2026-12-19T17:03:04.191Z",
+  "actualizado": "2026-12-20T16:05:42.654Z",
   "torneos": [
     {
       "id": "intersemanal",
@@ -433,8 +433,93 @@
       "fechaFin": "",
       "galerias": [],
       "liguilla": {
-        "equipos": 0,
-        "partidos": []
+        "equipos": 8,
+        "partidos": [
+          {
+            "id": "5lndvd0ig",
+            "local": "nxvb9go5f",
+            "visita": "fu24g17hd",
+            "fecha": "2026-12-21",
+            "hora": "19:30",
+            "estado": "pendiente",
+            "sl": null,
+            "sv": null,
+            "ronda": 0,
+            "n": 0
+          },
+          {
+            "id": "rww4sd0ig",
+            "local": "w4xbego5f",
+            "visita": "lsz5cgo5f",
+            "fecha": "2026-12-21",
+            "hora": "20:30",
+            "estado": "pendiente",
+            "sl": null,
+            "sv": null,
+            "ronda": 0,
+            "n": 1
+          },
+          {
+            "id": "6yka6d0ig",
+            "local": "16r0rbzk6",
+            "visita": "qsi0igo5f",
+            "fecha": "2026-12-21",
+            "hora": "21:00",
+            "estado": "pendiente",
+            "sl": null,
+            "sv": null,
+            "ronda": 0,
+            "n": 2
+          },
+          {
+            "id": "ovdsfd0ig",
+            "local": "kukx6go5f",
+            "visita": "0nnbfgo5f",
+            "fecha": "2026-12-21",
+            "hora": "20:00",
+            "estado": "pendiente",
+            "sl": null,
+            "sv": null,
+            "ronda": 0,
+            "n": 3
+          },
+          {
+            "id": "tg33qd0ig",
+            "local": "",
+            "visita": "",
+            "fecha": "",
+            "hora": "",
+            "estado": "pendiente",
+            "sl": null,
+            "sv": null,
+            "ronda": 1,
+            "n": 0
+          },
+          {
+            "id": "90n3jd0ig",
+            "local": "",
+            "visita": "",
+            "fecha": "",
+            "hora": "",
+            "estado": "pendiente",
+            "sl": null,
+            "sv": null,
+            "ronda": 1,
+            "n": 1
+          },
+          {
+            "id": "26yq5d0ig",
+            "local": "",
+            "visita": "",
+            "fecha": "",
+            "hora": "",
+            "estado": "pendiente",
+            "sl": null,
+            "sv": null,
+            "ronda": 2,
+            "n": 0
+          }
+        ]
       }
     },
     {
